@@ -357,3 +357,52 @@ body.mobiel input,body.mobiel select,body.mobiel textarea{font-size:16px}
 .head .ttl .logo{align-self:center}
 .wizsteps{margin-bottom:12px}
 .wiznav{display:flex;justify-content:space-between;gap:10px;margin-top:4px}
+/* lesvenster v3.2: toetsstof als lijst (pc) of knoppen (telefoon), termen in eigen schuifvak */
+.dialog.lv2{width:1080px}
+.lvcols{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:20px;align-items:start}
+.lvlinks{display:flex;flex-direction:column;gap:6px;position:sticky;top:0}
+.lvrechts{gap:12px}
+.tslijst{display:flex;flex-direction:column;gap:2px;max-height:min(520px,calc(100vh - 300px));overflow-y:auto;padding-right:4px}
+.tsgroep{display:flex;flex-direction:column;gap:1px;margin-bottom:4px}
+.tskop{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;border-radius:9px;background:#F4F5F7;padding:8px 10px;font-weight:600;font-size:13px;text-align:left;color:var(--ink)}
+.tskop .small{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-weight:500}
+.tskop:hover{background:#ECEEF2}
+.tskop.herh{margin-top:2px}
+.tsrij{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;border-radius:9px;padding:6px 10px;font-size:13.5px;text-align:left;color:var(--ink)}
+.tsrij:hover{background:#F7F8FA}
+.tsrij .nr{font-weight:600;width:30px;flex-shrink:0}
+.tsrij .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tsrij.done{color:var(--faint)}.tsrij.done .nr{font-weight:500}
+.tsrij .st{font-size:11.5px;color:var(--mute);white-space:nowrap;display:inline-flex}
+.tsrij .st.hier{font-weight:600}
+.tsrij .add{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:7px;padding:0 7px;background:#fff;white-space:nowrap;visibility:hidden}
+.tsrij:hover .add,.tsrij:focus-visible .add{visibility:visible}
+.tschip .tt{max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.tschip b{font-weight:600}
+.tschip.more{color:var(--mute);border-style:dashed}
+.trmscroll{max-height:min(360px,calc(100vh - 380px));overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.fold{display:flex;align-items:center;gap:7px;width:100%;border:0;background:#F4F5F7;border-radius:9px;padding:6px 10px;font-size:12.5px;color:var(--mute);margin:0 0 6px;text-align:left}
+.fold span{margin-left:auto;text-decoration:underline;text-underline-offset:2px}
+.bscard .h .small{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.bsx{width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:var(--faint);display:inline-flex;align-items:center;justify-content:center;padding:0}
+.bsx:hover{background:#F1F2F5;color:var(--ink)}
+.trm .dz{white-space:nowrap}
+body.mobiel .tschip{height:auto;min-height:34px;padding:5px 11px;font-size:14px}
+body.mobiel .tschip .tt{max-width:250px}
+body.mobiel .tsrij{padding:9px 10px;font-size:14.5px}
+body.mobiel .tsrij .add{visibility:visible}
+body.mobiel .tslijst{max-height:none}
+body.mobiel .trmscroll{max-height:55vh}
+body.mobiel .trm{min-height:38px}
+.foldrow{min-height:0;margin:0 0 6px}
+.foldrow .fold{margin:0;flex:1}
+.foldrow .tl i.b{top:50%;height:calc(50% + 8px)}
+.opmrij{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute);font-weight:500}
+.opmrij .inp{flex:1;height:36px}
+.trmscroll{max-height:max(200px,calc(100vh - 480px))}
+.tslijst{max-height:max(260px,calc(100vh - 320px))}
+.tsrij .st.hier{background:none;padding:0}
+body.mobiel .tabs svg{display:none}
+body.mobiel .tabs button{font-size:13px;padding:0 4px}
+.trmscroll{max-height:max(220px,calc(100vh - 600px))}
+.lvrechts .hint{font-size:12px}

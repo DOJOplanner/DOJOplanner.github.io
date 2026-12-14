@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.1';
+  const VERSIE = '3.2';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -497,9 +497,13 @@
       <span class="hint">Een uitgezette les vervaagt in het weekoverzicht en telt niet mee bij ‘lessen tot toetsweek’. De basisstof die je had gepland telt gewoon als niet gedaan. Je kiest hem bij een volgende les zelf opnieuw (of iets anders).</span></div>`;
     let inner = lesTabs(d, l, ro);
     if (l.overig) inner += `<div class="info">${esc(l.cluster)} is een ${esc(L.overigLabel(state, l.cluster).toLowerCase() || 'vaste groep')}: een vast Overig-blok uit je rooster (Instellingen › Rooster). Andere lestypen zijn hier niet mogelijk.</div>`;
-    if (d.type === 'Basisstof' || d.type === 'Herhaling') inner += toetsstofStrip(m);
-    if (d.type === 'Basisstof') inner += basisstofForm(m);
-    else if (d.type === 'Herhaling') inner += herhalingForm(m);
+    if (d.type === 'Basisstof' || d.type === 'Herhaling') {
+      const rechts = d.type === 'Basisstof' ? basisstofForm(m) : herhalingForm(m);
+      const lijst = toetsstofLijst(m);
+      if (!lijst) inner += rechts;
+      else if (isMobiel()) inner += toetsstofKnoppen(m) + rechts;
+      else inner += `<div class="lvcols"><div class="lvlinks">${lijst}</div><div class="lvrechts stack">${rechts}</div></div>`;
+    }
     else inner += `<label class="f">Omschrijving<input class="inp" data-m="tekst" value="${esc(d.tekst)}" ${ro ? 'disabled' : ''} maxlength="120" placeholder="${d.type === 'Practicum' ? 'bv. DNA-isolatie uit kiwi' : 'bv. Mentoruur, film, toets nabespreken'}"></label>
       ${opmVeld(d, ro)}
       ${d.type === 'Practicum' ? '<div class="info">Een Practicum-les heeft geen basisstof en telt dus niet mee voor de voortgang van basisstoffen. Hij telt wel als les in de teller.</div>' : ''}`;
@@ -520,39 +524,69 @@
   }
   function twVoorLes(l) { return (state.toetsweken || []).filter(t => t.van && t.tot && t.van > l.date).sort((a, b) => a.van < b.van ? -1 : 1)[0] || null; }
   // Toetsstof van de eerstvolgende toetsweek: basisstoffen + gereserveerde herhaalthema's, klaar om te kiezen
-  function toetsstofStrip(m) {
-    const l = m.les, d = m.draft, k = clColor(l.cluster);
-    if (m.ro || l.overig) return '';
-    const tw = twVoorLes(l); if (!tw) return '';
+  function toetsstofData(m) {
+    const l = m.les;
+    if (m.ro || l.overig) return null;
+    const tw = twVoorLes(l); if (!tw) return null;
     const D = derived(); const nu = now();
+    const idx = idxZonder(l.id);
     const bs = L.stofVoorCluster(tw, l.cluster).filter(id => M.bs[id]);
-    const hs = L.herhaalStatus(state, D.lessen, tw, l.cluster, nu);
-    if (!bs.length && !hs.length) return '';
-    const bsChips = bs.map(id => {
-      const st = L.bsStatus(state, D.idx, l.cluster, id, nu).status;
-      const in_ = d.type === 'Basisstof' && d.bs.indexOf(id) >= 0;
-      const lab = st === 'gedaan' ? ' ✓' : (st === 'gepland' ? ' · gepland' : '');
-      return `<button type="button" class="tschip ${st === 'gedaan' ? 'done' : ''}" data-a="tsBs" data-id="${id}" aria-pressed="${in_}" style="${in_ ? `background:${k[0]};border-color:${k[1]}55` : ''}">${esc(M.bs[id].code)}${lab}</button>`;
+    const hs = L.herhaalStatus(state, D.lessen, tw, l.cluster, nu).filter(h => M.themas[h.thema]);
+    if (!bs.length && !hs.length) return null;
+    const rij = id => { const s = L.bsStatus(state, idx, l.cluster, id, nu); return { id, b: M.bs[id], st: s.status, les: s.les, inLes: m.draft.type === 'Basisstof' && m.draft.bs.indexOf(id) >= 0 }; };
+    const themas = []; const per = {};
+    bs.forEach(id => { const tk = M.bs[id].themaKey; if (!per[tk]) { per[tk] = []; themas.push(tk); } per[tk].push(rij(id)); });
+    return { tw, themas, per, hs, alle: themas.reduce((a, tk) => a.concat(per[tk]), []) };
+  }
+  function tsRij(r, k) {
+    const lab = r.inLes ? `<span class="st hier" style="color:${k[1]}">in deze les</span>` : r.st === 'gedaan' ? `<span class="st">${ic('check', 's')}</span>` : r.st === 'gepland' ? `<span class="st">gepland ${esc(L.fmtKort(r.les.date))}</span>` : '<span class="add">+ kiezen</span>';
+    return `<button type="button" class="tsrij ${r.st === 'gedaan' && !r.inLes ? 'done' : ''} ${r.inLes ? 'in' : ''}" data-a="tsBs" data-id="${r.id}" style="${r.inLes ? `background:${zacht(k, '').fill};box-shadow:inset 0 0 0 1px ${k[1]}55` : ''}" title="${r.inLes ? 'Klik om uit deze les te halen' : 'Klik om aan deze les toe te voegen'}"><span class="nr">${esc(r.b.code)}</span><span class="tt">${esc(r.b.titel)}</span>${lab}</button>`;
+  }
+  // PC: toetsstof als lijst per thema, met titels
+  function toetsstofLijst(m) {
+    const T = toetsstofData(m); if (!T) return '';
+    const k = clColor(m.les.cluster); m.tsOpen = m.tsOpen || {};
+    // standaard open: thema's met stof in deze les, anders het eerste thema met open stof
+    const standaard = T.themas.filter(tk => T.per[tk].some(r => r.inLes));
+    if (!standaard.length) { const f = T.themas.find(tk => T.per[tk].some(r => r.st !== 'gedaan')); if (f) standaard.push(f); }
+    const groepen = T.themas.map(tk => {
+      const rows = T.per[tk]; const th = M.themas[tk]; const g = rows.filter(r => r.st === 'gedaan').length;
+      const open = m.tsOpen[tk] !== undefined ? m.tsOpen[tk] : standaard.indexOf(tk) >= 0;
+      return `<div class="tsgroep"><button type="button" class="tskop" data-a="tsThema" data-tk="${tk}" aria-expanded="${open}"><span>Thema ${th.nr} · ${esc(th.titel)}</span><span class="small">${g}/${rows.length} gedaan ${ic(open ? 'chev' : 'chevr', 's')}</span></button>${open ? rows.map(r => tsRij(r, k)).join('') : ''}</div>`;
     }).join('');
-    const hChips = hs.map(h => {
-      const t = M.themas[h.thema]; if (!t) return '';
-      const sel = d.type === 'Herhaling' && d.thema === h.thema;
-      return `<button type="button" class="tschip herh ${h.gegeven >= h.n ? 'done' : ''}" data-a="tsHerh" data-tk="${h.thema}" aria-pressed="${sel}" style="${sel ? `background:${k[0]};border-color:${k[1]}55` : ''}">Herhaling thema ${t.nr} <span class="small">${h.gegeven}/${h.n}</span></button>`;
-    }).join('');
-    return `<div class="tsstrip"><span class="cap">Toetsstof ${esc(tw.naam)}</span><div class="tschips">${bsChips}${hChips}</div></div>`;
+    const herh = T.hs.map(h => { const t = M.themas[h.thema]; const sel = m.draft.type === 'Herhaling' && m.draft.thema === h.thema;
+      return `<button type="button" class="tskop herh ${sel ? 'in' : ''}" data-a="tsHerh" data-tk="${h.thema}" style="${sel ? `background:${zacht(k, '').fill};box-shadow:inset 0 0 0 1px ${k[1]}55` : ''}"><span>Herhaling thema ${t.nr} · ${esc(t.titel)}</span><span class="small">${sel ? 'in deze les · ' : ''}${h.gegeven} van ${plural(h.n, 'les', 'lessen')}</span></button>`; }).join('');
+    return `<span class="cap">Toetsstof ${esc(T.tw.naam)}</span><div class="tslijst">${groepen}${herh}</div>`;
+  }
+  // Telefoon: eerstvolgende basisstoffen als knoppen met titel; alles tonen klapt de lijst uit
+  function toetsstofKnoppen(m) {
+    const T = toetsstofData(m); if (!T) return '';
+    const k = clColor(m.les.cluster);
+    const nogTeDoen = T.alle.filter(r => r.st !== 'gedaan');
+    const herhOpen = T.hs.filter(h => h.gegeven < h.n);
+    const kop = `<span class="cap">Nog te doen voor ${esc(T.tw.naam)} · ${plural(nogTeDoen.length, 'basisstof', 'basisstoffen')}${herhOpen.length ? ', ' + plural(herhOpen.length, 'herhaling', 'herhalingen') : ''}</span>`;
+    if (m.tsAlles) return `<div class="tsstrip">${kop}${toetsstofLijst(m).replace(/^<span class="cap">.*?<\/span>/, '')}<button type="button" class="tschip more" data-a="tsAlles">Minder tonen</button></div>`;
+    const inLes = T.alle.filter(r => r.inLes);
+    const volgende = nogTeDoen.filter(r => !r.inLes).slice(0, 3);
+    const chip = r => `<button type="button" class="tschip" data-a="tsBs" data-id="${r.id}" aria-pressed="${r.inLes}" style="${r.inLes ? `background:${zacht(k, '').fill};border-color:${k[1]}55` : ''}"><b>${esc(r.b.code)}</b><span class="tt">${esc(r.b.titel)}</span>${r.inLes ? ic('check', 's') : ''}</button>`;
+    const hchips = herhOpen.slice(0, 1).map(h => { const t = M.themas[h.thema]; const sel = m.draft.type === 'Herhaling' && m.draft.thema === h.thema;
+      return `<button type="button" class="tschip" data-a="tsHerh" data-tk="${h.thema}" aria-pressed="${sel}" style="${sel ? `background:${zacht(k, '').fill};border-color:${k[1]}55` : ''}"><b>H${t.nr}</b><span class="tt">Herhaling ${esc(t.titel)} · ${h.gegeven}/${h.n}</span></button>`; }).join('');
+    const rest = T.alle.length + T.hs.length - inLes.length - volgende.length - Math.min(1, herhOpen.length);
+    return `<div class="tsstrip">${kop}<div class="tschips">${inLes.concat(volgende).map(chip).join('')}${hchips}${rest > 0 ? `<button type="button" class="tschip more" data-a="tsAlles">nog ${rest} · alles tonen ${ic('chev', 's')}</button>` : ''}</div></div>`;
   }
   // korte opmerking die in het lesblok onder de inhoud staat (bv. huiswerk)
   function opmVeld(d, ro) {
-    return `<label class="f">Opmerking in het lesblok <span class="small" style="font-weight:400">(optioneel, bv. check hw 51)</span><input class="inp" data-m="notitie" value="${esc((d.notitie || '').replace(/\s*\n\s*/g, ' · '))}" ${ro ? 'disabled' : ''} maxlength="100" placeholder="bv. check hw 51"></label>`;
+    return `<label class="opmrij">Opmerking in lesblok<input class="inp" data-m="notitie" value="${esc((d.notitie || '').replace(/\s*\n\s*/g, ' · '))}" ${ro ? 'disabled' : ''} maxlength="100" placeholder="bv. check hw 51"></label>`;
   }
   function basisstofForm(m) {
     const d = m.draft, l = m.les, k = clColor(l.cluster), ro = m.ro;
-    let h = `<div class="stack" style="gap:8px"><span class="cap">Basisstoffen in deze les</span><div class="bschips">${d.bs.map(id => `<span class="bschip" style="background:${k[0]}">${esc(bsLabel(id))}${ro ? '' : `<button type="button" data-a="bsDel" data-id="${id}" aria-label="${esc(bsLabel(id))} verwijderen">${ic('x', 's')}</button>`}</span>`).join('')}${ro ? '' : `<button type="button" class="addbtn" data-a="pickerToggle" aria-expanded="${!!m.picker}">${ic('plus', 's')}Basisstof toevoegen</button>`}</div></div>`;
+    let h = `<span class="cap">In deze les</span>`;
+    if (!d.bs.length && !m.picker) h += `<div class="hint">${toetsstofData(m) ? (isMobiel() ? 'Tik hierboven op een basisstof' : 'Klik links op een basisstof') + ' om hem aan deze les toe te voegen, of zoek een andere.' : 'Kies een of meer basisstoffen voor deze les. Daarna zie je per basisstof welke vaktermen al behandeld zijn.'}</div>`;
+    d.bs.forEach(id => { h += termCard(m, id); });
+    if (!ro) h += `<button type="button" class="addbtn" data-a="pickerToggle" aria-expanded="${!!m.picker}" style="align-self:flex-start">${ic('plus', 's')}${d.bs.length ? 'Andere basisstof zoeken' : 'Basisstof zoeken'}</button>`;
     if (m.picker && !ro) h += pickerHtml(m);
     h += opmVeld(d, ro);
-    if (!d.bs.length && !m.picker) h += `<div class="hint">Kies een of meer basisstoffen voor deze les. Daarna zie je per basisstof welke vaktermen al behandeld zijn.</div>`;
-    d.bs.forEach(id => { h += termCard(m, id); });
-    if (d.bs.length) h += `<div class="hint">Vink na de les af wat je behandeld hebt, of sleep het bolletje tot de term waar je gekomen bent. Wat open blijft, staat de volgende keer weer klaar.</div>`;
+    if (d.bs.length && !ro) h += `<div class="hint">Vink na de les af wat je behandeld hebt, of sleep het bolletje (of tik op de lijn) tot de term waar je gekomen bent. Wat open blijft, staat de volgende keer weer klaar.</div>`;
     return h;
   }
   function termCard(m, id) {
@@ -561,7 +595,12 @@
     const st = b.termen.map(t => termStand(m, id, t));
     const n = st.filter(Boolean).length;
     let hdl = -1; st.forEach((s, i) => { if (s) hdl = i; });
+    // eerder behandelde termen aan het begin inklappen
+    let eerder = 0; while (eerder < st.length && st[eerder] && st[eerder] !== m.les.id) eerder++;
+    m.fold = m.fold || {};
+    const ingeklapt = eerder >= 3 && !m.fold[id];
     const rows = b.termen.map((t, i) => {
+      if (ingeklapt && i < eerder) return '';
       const s = st[i]; const deze = s === m.les.id; const old = s && !deze;
       const ca = i === 0 ? 'transparent' : (i <= hdl ? k[1] : '#DDE1E6');
       const cb = i === b.termen.length - 1 ? 'transparent' : (i < hdl ? k[1] : '#DDE1E6');
@@ -572,8 +611,11 @@
         ${ro ? cbox : `<button type="button" class="cb ${s ? (deze ? 'on' : 'old') : ''}" style="${deze ? 'background:' + k[1] : ''}" data-a="termToggle" data-bs="${id}" data-i="${i}" aria-pressed="${!!s}" aria-label="${esc(t)}">${s ? ic('check') : ''}</button>`}
         <span class="nm ${old ? 'old' : ''}">${esc(t)}</span>${deze ? `<span class="dz" style="color:${k[1]};background:${k[0]}">deze les</span>` : (old ? `<span class="dd">${esc(L.fmtKort(lesDatum(s)))}</span>` : '')}</div>`;
     }).join('');
-    return `<div class="bscard"><div class="h"><b>${esc(b.code + ' ' + b.titel)}</b><span class="small">${n} van ${b.termen.length} termen behandeld</span></div>
-      <div class="bar" style="margin:8px 0 10px"><i style="width:${b.termen.length ? Math.round(100 * n / b.termen.length) : 0}%;background:${k[1]}"></i></div>${rows || '<div class="hint">Geen vaktermen bekend voor deze basisstof.</div>'}</div>`;
+    // ingeklapt: het bolletje staat op de regel 'eerder behandeld', zodat je er vanaf kunt slepen
+    const foldHd = ingeklapt && hdl === eerder - 1 ? `<span class="hd" style="border-color:${k[1]}"></span>` : '';
+    const fold = eerder >= 3 ? `<div class="trm foldrow" data-bs="${id}" data-i="${eerder - 1}"><span class="tl" ${ro || !ingeklapt ? '' : `data-drag="${id}" data-i="${eerder - 1}"`}>${ingeklapt ? `<i class="b" style="background:${hdl >= eerder ? k[1] : '#DDE1E6'}"></i>${foldHd}` : ''}</span><button type="button" class="fold" data-a="termFold" data-bs="${id}">${ic(ingeklapt ? 'chevr' : 'chev', 's')}${plural(eerder, 'term', 'termen')} eerder behandeld<span>${ingeklapt ? 'tonen' : 'verbergen'}</span></button></div>` : '';
+    return `<div class="bscard"><div class="h"><b>${esc(b.code + ' ' + b.titel)}</b><span class="small">${n} van ${b.termen.length}${ro ? '' : `<button type="button" class="bsx" data-a="bsDel" data-id="${id}" title="Uit deze les halen" aria-label="${esc(b.code)} uit deze les halen">${ic('x', 's')}</button>`}</span></div>
+      <div class="bar" style="margin:8px 0 8px"><i style="width:${b.termen.length ? Math.round(100 * n / b.termen.length) : 0}%;background:${k[1]}"></i></div>${fold}<div class="trmscroll" data-bs="${id}">${rows || '<div class="hint">Geen vaktermen bekend voor deze basisstof.</div>'}</div></div>`;
   }
   function setTerm(m, id, term, val) { const p = m.draft.termen[id] = m.draft.termen[id] || {}; p[term] = val; }
   function setHandle(m, id, i) {
@@ -674,9 +716,10 @@
 
   function lesModalHtml(m) {
     const l = m.les, k = clColor(l.cluster), d = m.draft, ro = m.ro;
-    const meta = `${L.fmtLang(l.date)} · ${l.extra ? 'extra les' : l.uur + 'e uur'} · ${l.start}–${l.eind}${l.lokaal ? ' · lokaal ' + esc(l.lokaal) : ''}`;
+    const meta = `${isMobiel() ? L.DAGEN_KORT[L.weekday(l.date)] + ' ' + L.fmtKort(l.date).replace(/^\S+\s/, '') : L.fmtLang(l.date)} · ${l.extra ? 'extra les' : l.uur + 'e uur'} · ${l.start}–${l.eind}${l.lokaal ? ' · lokaal ' + esc(l.lokaal) : ''}`;
     const heeftInhoud = !!(l.rec && (l.rec.type || l.rec.uit));
-    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Les ${esc(l.cluster)}">
+    const breed = !isMobiel() && (d.type === 'Basisstof' || d.type === 'Herhaling') && !!toetsstofData(m);
+    return `<div class="dialog ${breed ? 'lv2' : ''}" role="dialog" aria-modal="true" aria-label="Les ${esc(l.cluster)}">
       <div class="dhd"><div class="l"><span class="chip" style="background:${k[0]};color:${l.overig ? '#3E4652' : k[1]}">${esc(l.cluster)}</span><span class="meta">${meta}</span>${ro ? '<span class="ro-pill">Alleen lezen</span>' : ''}</div><button type="button" class="btn icon" data-a="close" aria-label="Sluiten">${ic('x', 's')}</button></div>
       <div class="dbd">${lesInhoudForm(m)}</div>
       <div class="dft">${ro ? '' : `<button type="button" class="toggle" role="switch" aria-checked="${d.uit}" data-a="dUit"><span class="sw"><i></i></span><span class="tt"><b>Les uitzetten</b><span>bv. excursie of studiedag</span></span></button>`}
@@ -1195,12 +1238,18 @@
     const m = ui.modal;
     const ov = root.querySelector('.overlay'); const st = ov ? ov.scrollTop : 0;
     const pl = root.querySelector('.pl'); const pst = pl ? pl.scrollTop : 0;
+    const tsc = {}; root.querySelectorAll('.trmscroll, .tslijst').forEach(el => { tsc[(el.dataset.bs || 'ts')] = el.scrollTop; });
     const fn = { les: lesModalHtml, leeg: leegModalHtml, opm: opmModalHtml, twov: twovModalHtml,  instap: instapModalHtml, daguit: dagUitHtml, rcell: rcellModalHtml, rnieuw: roosterNieuwHtml, confirm: confirmHtml, import: importHtml, sync: syncModalHtml, keuze: syncKeuzeHtml }[m.kind];
     const first = !ov;
     root.innerHTML = `<div class="overlay" data-a="overlay">${fn(m)}</div>`;
     const ov2 = root.querySelector('.overlay'); ov2.scrollTop = st;
     const pl2 = root.querySelector('.pl'); if (pl2) pl2.scrollTop = pst;
-    if (first && !isMobiel()) { const f = root.querySelector('#lgTekst, #twTekst, .dialog input:not([type=file]):not([disabled]), .dialog .btn.pri'); if (f && f.tagName === 'INPUT') f.focus(); }
+    root.querySelectorAll('.trmscroll, .tslijst').forEach(el => {
+      const key = el.dataset.bs || 'ts';
+      if (tsc[key] !== undefined) el.scrollTop = tsc[key];
+      else if (el.dataset.bs) { const h = el.querySelector('.tl .hd'); if (h) { const r = h.closest('.trm'); if (r.offsetTop + r.offsetHeight > el.clientHeight) el.scrollTop = r.offsetTop - 60; } }
+    });
+    if (first && !isMobiel()) { const f = root.querySelector('#lgTekst, #twTekst, .dialog input:not([type=file]):not([disabled]):not([data-m=notitie]), .dialog .btn.pri'); if (f && f.tagName === 'INPUT') f.focus(); }
   }
 
   // =========================================================
@@ -1255,6 +1304,9 @@
     bsDel(ds) { const m = ui.modal; m.draft.bs = m.draft.bs.filter(x => x !== ds.id); renderModal(); },
     termToggle(ds) { const m = ui.modal; const b = M.bs[ds.bs]; const t = b.termen[Number(ds.i)]; const s = termStand(m, ds.bs, t); setTerm(m, ds.bs, t, s ? null : m.les.id); renderModal(); },
     tsBs(ds) { const m = ui.modal; const d = m.draft; if (d.type !== 'Basisstof') { d.type = 'Basisstof'; } const i = d.bs.indexOf(ds.id); if (i >= 0) d.bs.splice(i, 1); else d.bs.push(ds.id); m.picker = null; renderModal(); },
+    tsThema(ds) { const m = ui.modal; m.tsOpen = m.tsOpen || {}; const el = document.querySelector(`[data-a=tsThema][data-tk="${ds.tk}"]`); m.tsOpen[ds.tk] = !(el && el.getAttribute('aria-expanded') === 'true'); renderModal(); },
+    tsAlles() { ui.modal.tsAlles = !ui.modal.tsAlles; renderModal(); },
+    termFold(ds) { const m = ui.modal; m.fold = m.fold || {}; m.fold[ds.bs] = !m.fold[ds.bs]; renderModal(); },
     tsHerh(ds) { const m = ui.modal; const d = m.draft; d.type = 'Herhaling'; d.thema = ds.tk; d.hLeerjaar = M.themas[ds.tk] ? M.themas[ds.tk].leerjaar : d.hLeerjaar; m.picker = null; renderModal(); },
     hThema(ds) { ui.modal.draft.thema = ds.tk; renderModal(); },
     hLj(ds) { ui.modal.draft.hLeerjaar = ds.lj; renderModal(); },
@@ -1484,12 +1536,20 @@
     e.preventDefault(); drag = { bs: tl.dataset.drag, last: -1 };
     dragTo(Number(tl.dataset.i));
   });
+  function dragAt(x, y) { const el = document.elementFromPoint(x, y); const row = el && el.closest('.trm'); if (row && row.dataset.bs === drag.bs) dragTo(Number(row.dataset.i)); }
   document.addEventListener('pointermove', e => {
     if (!drag) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY); const row = el && el.closest('.trm');
-    if (row && row.dataset.bs === drag.bs) dragTo(Number(row.dataset.i));
+    drag.x = e.clientX; drag.y = e.clientY;
+    dragAt(e.clientX, e.clientY);
+    // bij de rand van het termenvak: vanzelf meeschuiven
+    if (!drag.timer) drag.timer = setInterval(() => {
+      if (!drag) return; const box = document.querySelector(`.trmscroll[data-bs="${drag.bs}"]`); if (!box) return;
+      const r = box.getBoundingClientRect(); let dy = 0;
+      if (drag.y > r.bottom - 28) dy = Math.min(18, drag.y - (r.bottom - 28) + 4); else if (drag.y < r.top + 28) dy = -Math.min(18, (r.top + 28) - drag.y + 4);
+      if (dy) { box.scrollTop += dy; dragAt(drag.x, Math.max(r.top + 4, Math.min(r.bottom - 4, drag.y))); }
+    }, 40);
   });
-  document.addEventListener('pointerup', () => { drag = null; });
+  document.addEventListener('pointerup', () => { if (drag && drag.timer) clearInterval(drag.timer); drag = null; });
   function dragTo(i) { if (drag.last === i) return; drag.last = i; setHandle(ui.modal, drag.bs, i); renderModal(); }
 
   let lastW = window.innerWidth, lastH = window.innerHeight;
