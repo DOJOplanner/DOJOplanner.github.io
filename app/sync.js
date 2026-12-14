@@ -1,4 +1,4 @@
-/* DOJO Planner – synchroniseren via OneDrive (Microsoft Graph, app-map)
+/* DOJO Planner – synchroniseren via een privé GitHub-opslagplek (één JSON-bestand)
  * Merge-regel: per onderdeel (les, termen, notities, blok, dag, reeks; en elke instelling als geheel)
  * wint de nieuwste wijziging. Elke wijziging krijgt een tijdstempel in state._ts.
  */
@@ -67,71 +67,69 @@
 
   const CFG = window.DOJO_CONFIG || {};
   const BESTAND = 'dojo-planner.json';
-  const ITEM = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/' + BESTAND;
-  const SCOPES = ['User.Read', 'Files.ReadWrite.AppFolder'];
-  const META_KEY = 'dojo-sync-meta'; // {eTag, account, laatste}
-  const lees = () => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch (e) { return {}; } };
-  const schrijf = m => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) { } };
+  const KEY_GH = 'dojo-sync-github'; // {token, repo} – alleen op dit apparaat
+  const META_KEY = 'dojo-sync-meta'; // {sha, laatste}
+  const lj = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+  const sj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+  const lees = () => lj(META_KEY), schrijf = m => sj(META_KEY, m);
 
   const S = {
     api,
-    beschikbaar: !!(CFG.clientId && /^https?:$/.test(location.protocol) && window.msal),
+    beschikbaar: /^https?:$/.test(location.protocol),
     status: 'uit', // uit | aanmelden | bezig | ok | offline | fout
-    melding: '', account: null, laatste: lees().laatste || null,
-    onChange: null, hooks: null, // hooks: {get(), set(state), dirty}
-    pca: null, timer: null, loopt: false, nogEens: false
+    melding: '', account: null, repo: null, laatste: lees().laatste || null,
+    standaardRepo: CFG.repo || 'DOJOplanner/dojo-data',
+    onChange: null, hooks: null, timer: null, loopt: false, nogEens: false, gestart: false
   };
   function zet(status, melding) { S.status = status; S.melding = melding || ''; if (S.onChange) S.onChange(); }
+  const gh = () => lj(KEY_GH);
 
-  async function init(hooks) {
+  function init(hooks) {
     S.hooks = hooks;
     if (!S.beschikbaar) { zet('uit'); return; }
-    S.pca = new window.msal.PublicClientApplication({
-      auth: { clientId: CFG.clientId, authority: 'https://login.microsoftonline.com/' + (CFG.tenantId || 'organizations'), redirectUri: location.origin + location.pathname.replace(/index\.html$/, '') },
-      cache: { cacheLocation: 'localStorage' }
-    });
-    await S.pca.initialize();
-    try { const r = await S.pca.handleRedirectPromise(); if (r && r.account) S.pca.setActiveAccount(r.account); } catch (e) { zet('fout', uitleg(e)); }
-    const acc = S.pca.getActiveAccount() || S.pca.getAllAccounts()[0];
-    if (acc) { S.pca.setActiveAccount(acc); S.account = acc.username; }
-    if (!S.account) { zet('aanmelden'); return; }
+    const c = gh();
+    if (!c.token) { zet('aanmelden'); return; }
+    S.account = c.repo; S.repo = c.repo;
+    start();
+  }
+  function start() {
     nu();
+    if (S.gestart) return; S.gestart = true;
     window.addEventListener('online', () => nu());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nu(); });
     setInterval(() => { if (document.visibilityState === 'visible') nu(); }, 60000);
   }
-  function aanmelden() { if (S.pca) S.pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' }); }
-  async function afmelden() {
-    if (!S.pca) return; const acc = S.pca.getActiveAccount();
-    schrijf({}); S.account = null;
-    try { await S.pca.logoutRedirect({ account: acc, postLogoutRedirectUri: location.href.split('#')[0] }); } catch (e) { zet('aanmelden'); }
+  // Toegangscode controleren en bewaren
+  async function verbind(token, repo) {
+    token = (token || '').trim(); repo = (repo || S.standaardRepo).trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    if (!token) throw new Error('Plak eerst de toegangscode.');
+    const r = await fetch('https://api.github.com/repos/' + repo, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (r.status === 401) throw new Error('Deze toegangscode werkt niet. Controleer of je hem helemaal hebt gekopieerd.');
+    if (r.status === 404 || r.status === 403) throw new Error('Met deze toegangscode kan ik ' + repo + ' niet openen. Kies bij het aanmaken "Only select repositories" met ' + repo.split('/')[1] + ', en bij Contents "Read and write".');
+    if (!r.ok) throw new Error('GitHub gaf een fout (' + r.status + ').');
+    sj(KEY_GH, { token, repo }); schrijf({});
+    S.account = repo; S.repo = repo;
+    start();
   }
-  async function token() {
-    try { return (await S.pca.acquireTokenSilent({ scopes: SCOPES })).accessToken; }
-    catch (e) {
-      if (e && /interaction_required|login_required|consent_required|no_account|monitor_window_timeout/i.test((e.errorCode || '') + ' ' + e.message)) { const x = new Error('opnieuw'); x.opnieuw = true; throw x; }
-      throw e;
-    }
-  }
-  function uitleg(e) {
-    const t = (e && (e.errorCode || '') + ' ' + (e.message || '')) || '';
-    if (/AADSTS65001|consent|90094|admin/i.test(t)) return 'De school moet eerst toestemming geven voor DOJO Planner (ICT).';
-    if (/AADSTS53003|AADSTS530/i.test(t)) return 'De school blokkeert inloggen op dit apparaat.';
-    return 'Synchroniseren lukte niet: ' + t.slice(0, 140);
-  }
+  function afmelden() { localStorage.removeItem(KEY_GH); schrijf({}); S.account = null; S.repo = null; zet('aanmelden'); }
+
+  function uitleg(e) { return 'Synchroniseren lukte niet: ' + ((e && e.message) || '').slice(0, 160); }
   // wijziging lokaal -> even wachten en dan versturen
-  function gewijzigd() { if (!S.account) return; clearTimeout(S.timer); S.timer = setTimeout(nu, 2500); }
+  const DIRTY = 'dojo-sync-dirty';
+  const gen = () => Number(localStorage.getItem(DIRTY) || 0);
+  function gewijzigd() { try { localStorage.setItem(DIRTY, String(gen() + 1)); } catch (e) { } if (!S.account) return; clearTimeout(S.timer); S.timer = setTimeout(nu, 2500); }
   async function nu() {
-    if (!S.pca || !S.account) return;
+    if (!S.account) return;
     if (S.loopt) { S.nogEens = true; return; }
     if (!navigator.onLine) { zet('offline'); return; }
     S.loopt = true; zet('bezig');
     try {
-      for (let poging = 0; poging < 4; poging++) { if (await ronde()) break; }
+      let klaar = false;
+      for (let poging = 0; poging < 4 && !klaar; poging++) klaar = await ronde();
       S.laatste = new Date().toISOString(); const m = lees(); m.laatste = S.laatste; schrijf(m);
       zet('ok');
     } catch (e) {
-      if (e && e.opnieuw) zet('aanmelden', 'Log opnieuw in om verder te synchroniseren. Je wijzigingen blijven bewaard.');
+      if (e && e.opnieuw) zet('aanmelden', e.message);
       else if (!navigator.onLine || (e && e.name === 'TypeError')) zet('offline');
       else zet('fout', uitleg(e));
     } finally {
@@ -139,37 +137,49 @@
       if (S.nogEens) { S.nogEens = false; setTimeout(nu, 300); }
     }
   }
-  async function graph(url, opt) {
-    const t = await token();
-    opt = opt || {}; opt.headers = Object.assign({ Authorization: 'Bearer ' + t }, opt.headers || {});
-    return fetch(url, opt);
+  function b64(str) { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(b) { const s = atob(b.replace(/\s/g, '')); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new TextDecoder().decode(a); }
+  function clean(g0) { if (gen() === g0) localStorage.removeItem(DIRTY); }
+  async function github(pad, opt) {
+    const c = gh(); opt = opt || {};
+    opt.headers = Object.assign({ Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }, opt.headers || {});
+    opt.cache = 'no-store';
+    const r = await fetch('https://api.github.com/repos/' + c.repo + '/contents/' + pad, opt);
+    if (r.status === 401) { const x = new Error('De toegangscode werkt niet meer (verlopen?). Maak een nieuwe aan en plak die hier.'); x.opnieuw = true; throw x; }
+    return r;
   }
-  // Eén ronde: ophalen, samenvoegen, terugschrijven. true = klaar, false = opnieuw (iemand anders schreef tussendoor)
+  // Eén ronde: ophalen, samenvoegen, terugschrijven. true = klaar, false = opnieuw (tussendoor gewijzigd)
   async function ronde() {
     const meta = lees();
-    let r = await graph(ITEM + ':/content', { cache: 'no-store' });
-    let remote = null, eTag = null;
-    if (r.status === 404) { remote = null; }
-    else if (!r.ok) throw new Error('Ophalen mislukt (' + r.status + ')');
-    else { eTag = r.headers.get('ETag'); remote = await r.json(); }
-    let local = S.hooks.get();
+    let r = await github(BESTAND + '?t=' + Date.now());
+    let remote = null, sha = null;
+    if (r.status === 404) remote = null;
+    else if (!r.ok) throw new Error('ophalen mislukt (' + r.status + ')');
+    else {
+      const j = await r.json(); sha = j.sha;
+      let txt;
+      if (j.content && j.encoding === 'base64') txt = unb64(j.content);
+      else { const raw = await github(BESTAND + '?t=' + Date.now(), { headers: { Accept: 'application/vnd.github.raw' } }); txt = await raw.text(); }
+      remote = JSON.parse(txt);
+    }
+    const g0 = gen();
+    if (remote && meta.sha === sha && !g0) return true; // niets nieuws
+    const local = S.hooks.get();
     let merged;
     if (!remote) merged = local;
-    else if (api.isLeeg(local) && !meta.eTag) merged = JSON.parse(JSON.stringify(remote)); // nieuw apparaat: neem alles over
+    else if (api.isLeeg(local) && !meta.sha) merged = JSON.parse(JSON.stringify(remote)); // nieuw apparaat: neem alles over
     else merged = api.merge(local, remote);
     if (!api.zelfde(merged, local)) S.hooks.set(merged);
-    if (remote && api.zelfde(merged, remote)) { schrijf(Object.assign(meta, { eTag })); return true; }
-    // terugschrijven; If-Match voorkomt dat we een tussentijdse wijziging overschrijven
-    const h = { 'Content-Type': 'application/json' };
-    if (eTag) h['If-Match'] = eTag; else h['If-None-Match'] = '*';
-    const body = JSON.stringify(Object.assign({}, merged, { _sync: { door: S.account, op: new Date().toISOString() } }));
-    r = await graph(ITEM + ':/content', { method: 'PUT', headers: h, body });
-    if (r.status === 412 || r.status === 409) return false;
-    if (!r.ok) throw new Error('Opslaan mislukt (' + r.status + ')');
-    const item = await r.json();
-    schrijf(Object.assign(meta, { eTag: item.eTag }));
+    if (remote && api.zelfde(merged, remote)) { schrijf(Object.assign(meta, { sha })); clean(g0); return true; }
+    const body = { message: 'Planner bijgewerkt (' + (/Mobi|Android/i.test(navigator.userAgent) ? 'telefoon' : 'laptop') + ')', content: b64(JSON.stringify(merged)) };
+    if (sha) body.sha = sha;
+    r = await github(BESTAND, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 409 || r.status === 422) return false; // iemand anders was net eerder
+    if (!r.ok) throw new Error('opslaan mislukt (' + r.status + ')');
+    const j = await r.json();
+    schrijf(Object.assign(meta, { sha: j.content.sha })); clean(g0);
     return true;
   }
-  Object.assign(S, { init, aanmelden, afmelden, gewijzigd, nu });
+  Object.assign(S, { init, verbind, afmelden, gewijzigd, nu });
   root.Sync = S;
 })(typeof window !== 'undefined' ? window : globalThis);

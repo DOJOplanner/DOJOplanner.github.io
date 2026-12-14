@@ -1,6 +1,2 @@
-// Gegevens van de app-registratie bij Microsoft (krijg je van ICT).
-// Zolang clientId leeg is, werkt de planner gewoon, maar zonder synchroniseren.
-window.DOJO_CONFIG = {
-  clientId: '',
-  tenantId: 'organizations'
-};
+// Standaard opslagplek voor het synchroniseren (privé GitHub-opslagplek met één JSON-bestand).
+window.DOJO_CONFIG = { repo: 'DOJOplanner/dojo-data' };

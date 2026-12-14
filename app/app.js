@@ -104,38 +104,43 @@
   }
 
   // =========================================================
-  // SYNCHRONISEREN (OneDrive)
+  // SYNCHRONISEREN (privé GitHub-opslagplek)
   // =========================================================
   const syncAan = () => !!(window.Sync && Sync.beschikbaar);
   function tijdKort(iso) { const d = new Date(iso); const t = L.today(now()); const dag = L.iso(d) === t ? '' : d.getDate() + ' ' + L.MAANDEN_KORT[d.getMonth()] + ' '; return dag + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   function syncTekst() {
     const s = Sync.status;
-    if (s === 'aanmelden') return { kl: 'warn', t: Sync.melding ? 'Opnieuw inloggen nodig' : 'Niet verbonden met OneDrive' };
+    if (s === 'aanmelden') return { kl: 'warn', t: Sync.melding ? 'Nieuwe toegangscode nodig' : 'Niet gesynchroniseerd' };
     if (s === 'bezig') return { kl: 'bezig', t: 'Synchroniseren…' };
     if (s === 'offline') return { kl: 'warn', t: 'Offline · wordt later bijgewerkt' };
     if (s === 'fout') return { kl: 'err', t: 'Synchroniseren mislukt' };
     if (s === 'ok') return { kl: 'ok', t: 'Bijgewerkt ' + (Sync.laatste ? tijdKort(Sync.laatste) : '') };
-    return { kl: '', t: 'OneDrive' };
+    return { kl: '', t: 'Synchroniseren' };
   }
   function syncChipHtml() {
     if (!syncAan()) return '';
     const x = syncTekst();
-    return `<button type="button" class="syncchip ${x.kl}" data-a="syncOpen" title="Synchroniseren met OneDrive"><i></i><span>${esc(x.t)}</span></button>`;
+    return `<button type="button" class="syncchip ${x.kl}" data-a="syncOpen" title="Synchroniseren tussen laptop en telefoon"><i></i><span>${esc(x.t)}</span></button>`;
   }
   function renderSync() {
     document.querySelectorAll('#syncChip').forEach(el => { el.innerHTML = syncChipHtml(); });
     if (ui.modal && ui.modal.kind === 'sync') renderModal();
   }
-  function syncModalHtml() {
+  function syncModalHtml(m) {
     const x = syncTekst();
     const ingelogd = !!Sync.account;
-    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Synchroniseren" style="max-width:460px"><div class="dhd"><div class="l"><h2>Synchroniseren met OneDrive</h2></div><button type="button" class="btn icon ghost" data-a="close" aria-label="Sluiten">${ic('x', 's')}</button></div>
+    const form = `<label class="f">Opslagplek<input class="inp" id="syRepo" value="${esc(m.repo != null ? m.repo : Sync.standaardRepo)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="f">Toegangscode (token)<input class="inp" id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        ${m.fout ? `<div class="err">${esc(m.fout)}</div>` : ''}
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="syncIn" ${m.bezig ? 'disabled' : ''}>${m.bezig ? 'Controleren…' : 'Verbinden'}</button></div>`;
+    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Synchroniseren" style="max-width:480px"><div class="dhd"><div class="l"><h2>Synchroniseren</h2></div><button type="button" class="btn icon ghost" data-a="close" aria-label="Sluiten">${ic('x', 's')}</button></div>
       <div style="padding:18px 22px;display:flex;flex-direction:column;gap:12px">
-        <div class="syncchip ${x.kl}" style="cursor:default"><i></i><span>${esc(x.t)}</span></div>
+        <div class="syncchip ${x.kl}" style="cursor:default;align-self:flex-start"><i></i><span>${esc(x.t)}</span></div>
         ${Sync.melding ? `<p style="margin:0">${esc(Sync.melding)}</p>` : ''}
-        ${ingelogd ? `<p class="small" style="margin:0">Ingelogd als ${esc(Sync.account)}.</p>` : `<p style="margin:0">Log in met je schoolaccount. Je planning wordt dan bewaard in je OneDrive (map Apps/DOJO Planner) en is gelijk op je laptop en telefoon.</p>`}
+        ${ingelogd && !m.nieuw ? `<p style="margin:0">Je planning wordt bewaard in je privé-opslagplek <b>${esc(Sync.repo)}</b> op GitHub, zodat laptop en telefoon gelijk lopen.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="syncNu">Nu bijwerken</button><button type="button" class="btn" data-a="syncNieuw">Andere toegangscode</button><button type="button" class="btn danger" data-a="syncUit">Loskoppelen</button></div>`
+        : `<p style="margin:0">Plak de toegangscode die je bij GitHub hebt gemaakt. Dat hoeft maar één keer per apparaat.</p>${form}`}
         <p class="small" style="margin:0">Ook zonder internet kun je gewoon verder. Je wijzigingen worden verstuurd zodra je weer online bent. Bij twee wijzigingen aan dezelfde les telt de nieuwste.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">${ingelogd ? `<button type="button" class="btn pri" data-a="syncNu">Nu bijwerken</button><button type="button" class="btn" data-a="syncUit">Uitloggen</button>` : `<button type="button" class="btn pri" data-a="syncIn">Inloggen met Microsoft</button>`}</div>
       </div></div>`;
   }
 
@@ -1029,8 +1034,8 @@
   function instGegevens() {
     const lb = state.laatsteBackup;
     const n = Object.keys(state.lessen).length;
-    const syncPanel = syncAan() ? `<div class="panel"><h2>Synchroniseren met OneDrive</h2><p style="margin:6px 0 10px;max-width:720px">Je planning wordt ook bewaard in je OneDrive (map Apps/DOJO Planner), zodat laptop en telefoon gelijk lopen. Een back-up blijft verstandig.</p>${syncChipHtml()} <button type="button" class="btn" data-a="syncOpen" style="margin-left:8px">Details</button></div>` : '';
-    return syncPanel + `<div class="panel"><h2>Waar staan je gegevens?</h2><p style="margin:6px 0 0;max-width:720px">Alles wat je in de planner invult, staat alleen op deze laptop, in deze browser (${esc(browserNaam())}). Er gaat niets via internet. Daarom is een back-up belangrijk: als je de browsergeschiedenis wist, een andere browser of laptop gebruikt, of Windows opnieuw installeert, haal je je planning terug met een back-upbestand.</p>
+    const syncPanel = syncAan() ? `<div class="panel"><h2>Synchroniseren</h2><p style="margin:6px 0 10px;max-width:720px">Je planning wordt ook bewaard in je privé-opslagplek op GitHub, zodat laptop en telefoon gelijk lopen. Een back-up blijft verstandig.</p>${syncChipHtml()} <button type="button" class="btn" data-a="syncOpen" style="margin-left:8px">Details</button></div>` : '';
+    return syncPanel + `<div class="panel"><h2>Waar staan je gegevens?</h2><p style="margin:6px 0 0;max-width:720px">${syncAan() && Sync.account ? 'Alles wat je invult, staat in deze browser (' + esc(browserNaam()) + ') en wordt ook bewaard in je privé-opslagplek op GitHub.' : 'Alles wat je in de planner invult, staat alleen op dit apparaat, in deze browser (' + esc(browserNaam()) + '). Er gaat niets via internet.'} Daarom is een back-up belangrijk: als je de browsergeschiedenis wist, een andere browser of laptop gebruikt, of Windows opnieuw installeert, haal je je planning terug met een back-upbestand.</p>
       <p class="small" style="margin:10px 0 0">${Store.ok ? 'Opslag werkt.' : '<b style="color:#8A1F1F">Deze browser bewaart je gegevens nu niet. Maak direct een back-up.</b>'} ${plural(n, 'les', 'lessen')} met invulling · laatst gewijzigd ${state.gewijzigd ? esc(new Date(state.gewijzigd).toLocaleString('nl-NL')) : '–'}.</p></div>
       <div class="panel"><h2>Back-up</h2><p class="hint" style="margin:4px 0 12px">Tip: zet back-ups in je OneDrive-map, bijvoorbeeld in de map <i>beheer</i> naast de planner. Maak er één per week (bv. op vrijdag).</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="backupSave">${ic('down', 's')}Back-up downloaden</button><label class="btn" style="position:relative">${ic('up', 's')}Back-up terugzetten<input type="file" accept=".json,application/json" id="backupFile" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></div>
@@ -1156,8 +1161,14 @@
   // =========================================================
   const A = {
     syncOpen() { ui.modal = { kind: 'sync' }; renderModal(); },
-    syncIn() { Sync.aanmelden(); },
-    syncUit() { vraag('Uitloggen?', 'Je planning blijft op dit apparaat staan, maar wordt niet meer bijgewerkt met OneDrive tot je weer inlogt.', 'Uitloggen', () => Sync.afmelden()); },
+    async syncIn() {
+      const m = ui.modal; const tok = document.getElementById('syToken').value, repo = document.getElementById('syRepo').value;
+      m.repo = repo; m.fout = null; m.bezig = true; renderModal();
+      try { await Sync.verbind(tok, repo); m.bezig = false; m.nieuw = false; renderModal(); toast('Verbonden. Je planning wordt nu gesynchroniseerd.'); }
+      catch (e) { m.bezig = false; m.fout = e.message; renderModal(); }
+    },
+    syncNieuw() { ui.modal.nieuw = true; renderModal(); },
+    syncUit() { vraag('Loskoppelen?', 'Je planning blijft op dit apparaat staan, maar wordt niet meer gelijkgehouden met je andere apparaat. Je kunt later opnieuw verbinden met de toegangscode.', 'Loskoppelen', () => { Sync.afmelden(); ui.modal = null; render(); }); },
     syncNu() { Sync.nu(); },
     dagNav(ds) { ui.dag = dagStap(ui.dag, Number(ds.d)); render(); window.scrollTo(0, 0); },
     dagGa(ds) { ui.dag = ds.date; render(); },
