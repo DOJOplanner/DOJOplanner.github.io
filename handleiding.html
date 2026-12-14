@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handleiding · DOJO Planner</title>
+<link rel="icon" type="image/png" href="app/dojo.png">
+<style>
+@font-face{font-family:Inter;src:url(app/fonts/inter-latin-400-normal.woff2) format('woff2');font-weight:400}
+@font-face{font-family:Inter;src:url(app/fonts/inter-latin-600-normal.woff2) format('woff2');font-weight:600}
+@font-face{font-family:Inter;src:url(app/fonts/inter-latin-700-normal.woff2) format('woff2');font-weight:700}
+body{margin:0;background:#F3F4F7;color:#1F2933;font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:32px 20px 60px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+h1{font-size:30px;margin:0}
+h2{font-size:21px;margin:0 0 8px}
+h3{font-size:16px;margin:18px 0 4px}
+.card{background:#fff;border-radius:16px;padding:22px 24px;margin:18px 0;border:1px solid #E8EAEE}
+.lead{color:#5B6573;font-size:17px;margin:4px 0 0}
+ol,ul{padding-left:22px;margin:6px 0}
+li{margin:4px 0}
+code{background:#F1F2F5;border-radius:6px;padding:1px 6px;font-size:14.5px}
+a{color:#2C5F9E}
+.btn{display:inline-block;background:#1F2933;color:#fff;text-decoration:none;border-radius:10px;padding:10px 18px;font-weight:600;margin-top:6px}
+.tip{background:#F5F9F6;border-left:3px solid #5BAE7C;border-radius:8px;padding:10px 14px;margin:12px 0 0;font-size:15px}
+.let{background:#FFF8E8;border-left:3px solid #D9A21B;border-radius:8px;padding:10px 14px;margin:12px 0 0;font-size:15px}
+.opt{font-size:13px;font-weight:600;color:#5B6573;background:#ECEEF2;border-radius:99px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+nav.toc a{display:block;margin:3px 0}
+</style>
+</head>
+<body><div class="wrap">
+<header><svg width="48" height="48" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="16" fill="#E3F3E9"/><rect x="12" y="15" width="40" height="36" rx="7" fill="#fff" stroke="#2F6F4A" stroke-width="3"/><path d="M12 25h40" stroke="#2F6F4A" stroke-width="3"/><path d="M22 10v9M42 10v9" stroke="#2F6F4A" stroke-width="3.2" stroke-linecap="round"/><path d="M24 45c0-8 5-13 15-14-.5 9-5 14-12 14z" fill="#5BAE7C"/></svg><h1>DOJO Planner</h1></header>
+<p class="lead">Een weekplanner voor je lessen biologie in de bovenbouw (Biologie voor Jou MAX). Per les kies je de basisstof, vink je de behandelde vaktermen aan en zie je per cluster hoe ver je bent richting de toetsweek.</p>
+<p><a class="btn" href="./">Open de planner</a></p>
+
+<div class="card"><nav class="toc"><b>In deze handleiding</b>
+<a href="#installeren">1. Installeren op je laptop</a>
+<a href="#instellen">2. De planner instellen</a>
+<a href="#gebruiken">3. Dagelijks gebruik</a>
+<a href="#backup">4. Back-up</a>
+<a href="#sync">5. Laptop en telefoon gelijk houden (optioneel)</a>
+<a href="#privacy">6. Waar staan je gegevens?</a>
+<a href="#methode">7. Een andere methode</a></nav></div>
+
+<div class="card" id="installeren"><h2>1. Installeren op je laptop</h2>
+<ol><li>Open <a href="./">dojoplanner.github.io</a> in <b>Google Chrome</b> of <b>Microsoft Edge</b>.</li>
+<li>Klik rechts in de adresbalk op het installeer-icoontje (een schermpje met een pijltje), of zoek in het menu ⋮ naar <b>installeren</b> (bijvoorbeeld <i>Pagina installeren als app</i>).</li>
+<li>De planner opent nu als losse app met een eigen icoon. Je vindt hem terug in het Startmenu en kunt hem vastmaken aan de taakbalk.</li></ol>
+<p class="tip">De planner werkt daarna ook zonder internet. Updates komen vanzelf binnen.</p></div>
+
+<div class="card" id="instellen"><h2>2. De planner instellen</h2>
+<p>De eerste keer helpt de planner je in drie stappen op weg:</p>
+<ol><li><b>Schooljaar</b>: eerste en laatste lesdag. Vakanties en feestdagen (regio Zuid) staan er al in. Eigen vrije dagen of studiedagen kun je toevoegen.</li>
+<li><b>Clusters</b>: vink per cohort (4H, 5H, 4V, 5V, 6V) aan welke clusters jij hebt, bijvoorbeeld 4H.bi2.</li>
+<li><b>Rooster</b>: klik in het rooster op een vak en kies het cluster en het lokaal. Per dag kies je of het een 40- of 50-minutenrooster is.</li></ol>
+<p>Alles kun je later aanpassen bij <b>Instellingen</b> en <b>Clusterplanning</b>. Daarna handig:</p>
+<ul><li><b>Toetsweekplanning</b>: vul de data van de toetsweken in en kies per cohort de toetsstof.</li>
+<li>Begin je halverwege het jaar? Zet bij <b>Clusterplanning</b> per cluster de <i>instapstand</i> (waar je nu bent).</li></ul></div>
+
+<div class="card" id="gebruiken"><h2>3. Dagelijks gebruik</h2>
+<ul><li>Klik op een les om de <b>basisstof</b> te kiezen (of Herhaling, Practicum of Overig) en vink na de les de behandelde <b>vaktermen</b> af.</li>
+<li>Klik op een leeg uur om een opmerking of extra les toe te voegen.</li>
+<li>Gaat een les of dag niet door? Zet hem uit in het lesvenster of met het rondje rechtsboven bij de dag.</li>
+<li>Het weekendvak is voor aantekeningen; klik erop om ze door te strepen.</li>
+<li>Swipen (touchpad of scherm) gaat naar de vorige of volgende week.</li></ul></div>
+
+<div class="card" id="backup"><h2>4. Back-up</h2>
+<p>Je planning staat in de browser op je laptop. Maak daarom af en toe een back-up: <b>Instellingen › Gegevens en back-up › Back-up downloaden</b>. Zet het bestand bijvoorbeeld in je OneDrive. Met <i>Back-up terugzetten</i> haal je alles weer terug.</p>
+<p class="let">Browsergeschiedenis en sitegegevens wissen, of een andere browser gebruiken, betekent een lege planner. Met een back-up (of synchroniseren, zie hieronder) ben je dan niets kwijt.</p></div>
+
+<div class="card" id="sync"><h2>5. Laptop en telefoon gelijk houden <span class="opt">optioneel</span></h2>
+<p>Wil je de planner ook op je telefoon, of op twee computers? Dan bewaar je je planning in een eigen, privé-opslagplek bij GitHub (gratis). Dit stel je één keer in, en dan is het ook meteen een automatische back-up.</p>
+<h3>Stap A. Gratis GitHub-account</h3>
+<ol><li>Maak een account op <a href="https://github.com/signup">github.com/signup</a>.</li></ol>
+<h3>Stap B. Privé-opslagplek maken</h3>
+<ol><li>Ga naar <a href="https://github.com/new">github.com/new</a>.</li>
+<li><i>Repository name</i>: <code>dojo-data</code></li>
+<li>Kies <b>Private</b> (belangrijk) en klik op <b>Create repository</b>.</li></ol>
+<h3>Stap C. Toegangscode maken</h3>
+<ol><li>Ga naar <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a>.</li>
+<li><i>Token name</i>: <code>DOJO Planner</code>. <i>Expiration</i>: <b>No expiration</b>.</li>
+<li><i>Repository access</i>: <b>Only select repositories</b> en kies <code>dojo-data</code>.</li>
+<li><i>Permissions</i> › <i>Repository permissions</i> › <b>Contents</b>: <b>Read and write</b>.</li>
+<li>Klik op <b>Generate token</b> en kopieer de code (begint met <code>github_pat_</code>). Je ziet hem maar één keer; mail hem eventueel naar jezelf om hem op je telefoon te plakken, en verwijder die mail daarna.</li></ol>
+<h3>Stap D. Laptop koppelen</h3>
+<ol><li>Klik in de planner links in het menu op <b>Niet gesynchroniseerd</b>.</li>
+<li>Plak de code en klik op <b>Verbinden</b>.</li></ol>
+<h3>Stap E. Telefoon (Android of iPhone)</h3>
+<ol><li>Open <a href="./">dojoplanner.github.io</a> in Chrome (Android) of Safari (iPhone).</li>
+<li>Android: ⋮ › <b>App installeren</b> of <i>Toevoegen aan startscherm</i>. iPhone: deelknop › <b>Zet op beginscherm</b>.</li>
+<li>Open de app, tik op <b>Telefoon koppelen</b>, plak dezelfde code en tik op <b>Verbinden</b>.</li></ol>
+<p>Op de telefoon zie je één dag tegelijk; swipe naar de volgende dag. Je kunt er alles doen wat in het weekscherm kan. Instellingen, Clusterplanning en Toetsweekplanning doe je op de laptop.</p>
+<p class="tip">Geen internet? Werk gewoon verder. Je wijzigingen gaan mee zodra je weer online bent. Heb je dezelfde les op twee apparaten gewijzigd, dan telt de nieuwste wijziging.</p></div>
+
+<div class="card" id="privacy"><h2>6. Waar staan je gegevens?</h2>
+<ul><li>Je planning staat in de browser op je eigen apparaat, en (als je synchroniseert) in jouw eigen privé-opslagplek bij GitHub. Niemand anders kan erbij, ook de maker van de planner niet.</li>
+<li>Op dojoplanner.github.io staat alleen de programmacode.</li>
+<li>Zet <b>geen leerlinggegevens</b> (namen, cijfers) in de planner. Hij is bedoeld voor je lesplanning.</li></ul></div>
+
+<div class="card" id="methode"><h2>7. Een andere methode</h2>
+<p>Biologie voor Jou MAX 7.0 (havo 4-5, vwo 4-6) zit erin. Een andere of nieuwere methode kun je zelf inladen via <b>Instellingen › Methode</b>: download daar het Excel-sjabloon, vul de basisstoffen en vaktermen in en importeer het bestand.</p></div>
+
+<p style="color:#8C939D;font-size:13px;text-align:center">DOJO Planner</p>
+</div></body></html>

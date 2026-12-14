@@ -353,3 +353,7 @@ body.mobiel .dhd,body.mobiel .dbd,body.mobiel .dft{padding-left:14px;padding-rig
 body.mobiel .dft{border-radius:0;position:sticky;bottom:0}
 body.mobiel .notes input{font-size:16px}
 body.mobiel input,body.mobiel select,body.mobiel textarea{font-size:16px}
+/* startwizard */
+.head .ttl .logo{align-self:center}
+.wizsteps{margin-bottom:12px}
+.wiznav{display:flex;justify-content:space-between;gap:10px;margin-top:4px}

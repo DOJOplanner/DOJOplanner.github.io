@@ -400,6 +400,22 @@
   }
 
 
+  // Lege planner voor een nieuwe gebruiker: schooljaar van vandaag, geen clusters, leeg rooster
+  function schooljaarVoor(t) {
+    const ks = Object.keys(VAKANTIES_ZUID);
+    for (const k of ks) { const j = VAKANTIES_ZUID[k]; if (t >= addDays(j.eerste, -60) && t <= addDays(j.laatste, 40)) return k; }
+    return t < VAKANTIES_ZUID[ks[0]].eerste ? ks[0] : ks[ks.length - 1];
+  }
+  function legeState(t) {
+    const naam = schooljaarVoor(t), j = VAKANTIES_ZUID[naam];
+    const st = standaardState();
+    st.jaar = { naam, eersteLesdag: j.eerste, laatsteLesdag: j.laatste, regio: 'Zuid', vakanties: vakantiesVoor(naam).vakanties, eigenDagen: [] };
+    st.clusters = { actief: [], overig: [], instap: {} };
+    st.rooster = [{ id: 'r1', naam: 'Rooster 1', vanaf: j.eerste, modus: { 1: 50, 2: 50, 3: 50, 4: 50, 5: 50 }, slots: { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} } }];
+    st.ingesteld = false;
+    return st;
+  }
+
   // ---------- Methode <-> Excel ----------
   const KOP_BS = ['Niveau', 'Leerjaar', 'Boekdeel', 'Thema nr', 'Thema', 'Basisstof nr', 'Basisstof titel'];
   const KOP_VT = ['Niveau', 'Leerjaar', 'Thema nr', 'Basisstof nr', 'Basisstof titel', 'Vakterm'];
@@ -478,7 +494,7 @@
     bsId, indexMethode, leerjaarLabel, cohortVan, isOverigGroep, overigLabel, kleur, lesClusters, clusterSort,
     roosterVoor, standaardModus, dagInfo, lesTijden, lessenOp, lessenTussen, alleLessen, jaarGrenzen,
     isVoorbij, isGevuld, isUit, bsIndex, bsStatus, volgendeToetsweek, vorigeToetsweekEinde, stofVoorCluster,
-    herhaalVoorCohort, herhaalLessen, herhaalStatus, tellers, themaGetoetstIn, lanes, standaardState,
+    herhaalVoorCohort, herhaalLessen, herhaalStatus, tellers, themaGetoetstIn, lanes, standaardState, legeState, schooljaarVoor,
     KOP_BS, KOP_VT, VAKANTIES_ZUID, vakantiesVoor, pasen, methodeNaarRijen, rijenNaarMethode, methodeVerschil
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;

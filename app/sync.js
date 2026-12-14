@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   const COLL = ['lessen', 'termen', 'notities', 'blokken', 'dagen', 'dagUit', 'reeksen'];
-  const TOP = ['jaar', 'clusters', 'rooster', 'toetsweken', 'methode', 'laatsteBackup', 'gemaakt', 'versie'];
+  const TOP = ['jaar', 'clusters', 'rooster', 'toetsweken', 'methode', 'laatsteBackup', 'gemaakt', 'versie', 'ingesteld'];
   const NUL = '1970-01-01T00:00:00.000Z';
   const js = v => JSON.stringify(v === undefined ? null : v);
 
@@ -78,7 +78,7 @@
     beschikbaar: /^https?:$/.test(location.protocol),
     status: 'uit', // uit | aanmelden | bezig | ok | offline | fout
     melding: '', account: null, repo: null, laatste: lees().laatste || null,
-    standaardRepo: CFG.repo || 'DOJOplanner/dojo-data',
+    keuze: null,
     onChange: null, hooks: null, timer: null, loopt: false, nogEens: false, gestart: false
   };
   function zet(status, melding) { S.status = status; S.melding = melding || ''; if (S.onChange) S.onChange(); }
@@ -101,8 +101,9 @@
   }
   // Toegangscode controleren en bewaren
   async function verbind(token, repo) {
-    token = (token || '').trim(); repo = (repo || S.standaardRepo).trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    token = (token || '').trim(); repo = (repo || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
     if (!token) throw new Error('Plak eerst de toegangscode.');
+    if (!repo) repo = await zoekRepo(token);
     const r = await fetch('https://api.github.com/repos/' + repo, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
     if (r.status === 401) throw new Error('Deze toegangscode werkt niet. Controleer of je hem helemaal hebt gekopieerd.');
     if (r.status === 404 || r.status === 403) throw new Error('Met deze toegangscode kan ik ' + repo + ' niet openen. Kies bij het aanmaken "Only select repositories" met ' + repo.split('/')[1] + ', en bij Contents "Read and write".');
@@ -110,6 +111,25 @@
     sj(KEY_GH, { token, repo }); schrijf({});
     S.account = repo; S.repo = repo;
     start();
+  }
+  // Welke opslagplek mag deze toegangscode beschrijven? (fine-grained token met één repo)
+  async function zoekRepo(token) {
+    const r = await fetch('https://api.github.com/user/repos?per_page=100&sort=updated', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (r.status === 401) throw new Error('Deze toegangscode werkt niet. Controleer of je hem helemaal hebt gekopieerd.');
+    if (!r.ok) throw new Error('Vul hieronder ook de opslagplek in (bv. jouwnaam/dojo-data).');
+    const lijst = (await r.json()).filter(x => x.private && (!x.permissions || x.permissions.push));
+    const dojo = lijst.filter(x => /dojo/i.test(x.name));
+    const kies = lijst.length === 1 ? lijst : dojo.length === 1 ? dojo : [];
+    if (!kies.length) throw new Error(lijst.length ? 'Deze code geeft toegang tot meerdere opslagplekken. Vul hieronder in welke (bv. jouwnaam/dojo-data).' : 'Met deze code vind ik geen privé-opslagplek. Kies bij het aanmaken van de code "Only select repositories" met je dojo-data, en bij Contents "Read and write".');
+    return kies[0].full_name;
+  }
+  // Eerste koppeling met al gevulde opslag én gevuld apparaat: de gebruiker kiest
+  async function kies(v) {
+    const k = S.keuze; S.keuze = null; if (!k) return;
+    const meta = lees();
+    if (v === 'opslag') { S.hooks.set(JSON.parse(JSON.stringify(k.remote))); schrijf(Object.assign(meta, { sha: k.sha })); clean(gen()); zet('ok'); }
+    else if (v === 'apparaat') { schrijf(Object.assign(meta, { sha: k.sha, forceer: true })); nu(); }
+    else { schrijf(Object.assign(meta, { sha: k.sha, samen: true })); nu(); }
   }
   function afmelden() { localStorage.removeItem(KEY_GH); schrijf({}); S.account = null; S.repo = null; zet('aanmelden'); }
 
@@ -129,7 +149,8 @@
       S.laatste = new Date().toISOString(); const m = lees(); m.laatste = S.laatste; schrijf(m);
       zet('ok');
     } catch (e) {
-      if (e && e.opnieuw) zet('aanmelden', e.message);
+      if (e && e.keuze) zet('keuze');
+      else if (e && e.opnieuw) zet('aanmelden', e.message);
       else if (!navigator.onLine || (e && e.name === 'TypeError')) zet('offline');
       else zet('fout', uitleg(e));
     } finally {
@@ -163,12 +184,18 @@
       remote = JSON.parse(txt);
     }
     const g0 = gen();
-    if (remote && meta.sha === sha && !g0) return true; // niets nieuws
+    if (remote && meta.sha === sha && !g0 && !meta.forceer && !meta.samen) return true; // niets nieuws
     const local = S.hooks.get();
+    if (!remote && api.isLeeg(local)) return true; // nog niets om te bewaren
+    const eerste = !meta.sha;
+    if (remote && eerste && !api.isLeeg(local) && !api.isLeeg(remote) && !api.zelfde(local, remote)) {
+      S.keuze = { remote, sha }; const x = new Error('keuze'); x.keuze = true; throw x;
+    }
     let merged;
-    if (!remote) merged = local;
-    else if (api.isLeeg(local) && !meta.sha) merged = JSON.parse(JSON.stringify(remote)); // nieuw apparaat: neem alles over
+    if (!remote || meta.forceer) merged = local;
+    else if (api.isLeeg(local) && eerste) merged = JSON.parse(JSON.stringify(remote)); // nieuw apparaat: neem alles over
     else merged = api.merge(local, remote);
+    delete meta.forceer; delete meta.samen;
     if (!api.zelfde(merged, local)) S.hooks.set(merged);
     if (remote && api.zelfde(merged, remote)) { schrijf(Object.assign(meta, { sha })); clean(g0); return true; }
     const body = { message: 'Planner bijgewerkt (' + (/Mobi|Android/i.test(navigator.userAgent) ? 'telefoon' : 'laptop') + ')', content: b64(JSON.stringify(merged)) };
@@ -180,6 +207,6 @@
     schrijf(Object.assign(meta, { sha: j.content.sha })); clean(g0);
     return true;
   }
-  Object.assign(S, { init, verbind, afmelden, gewijzigd, nu });
+  Object.assign(S, { init, verbind, afmelden, gewijzigd, nu, kies });
   root.Sync = S;
 })(typeof window !== 'undefined' ? window : globalThis);

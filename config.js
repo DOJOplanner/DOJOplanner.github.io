@@ -1,2 +1,2 @@
-// Standaard opslagplek voor het synchroniseren (privé GitHub-opslagplek met één JSON-bestand).
-window.DOJO_CONFIG = { repo: 'DOJOplanner/dojo-data' };
+// Vrij te laten: iedere gebruiker koppelt zelf een eigen privé-opslagplek met een eigen toegangscode.
+window.DOJO_CONFIG = {};

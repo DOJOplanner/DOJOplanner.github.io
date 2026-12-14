@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.0';
+  const VERSIE = '3.1';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -50,7 +50,8 @@
   const ui = { view: 'week', week: null, modal: null, datePop: null, tw: null, twCohort: null, twOpen: {}, arch: 'week', archWeek: null, archCluster: null, archType: '', inst: 'jaar', roosterId: null, methodeOpen: null, methodeBsOpen: {}, toast: null };
 
   function migrate(s) {
-    const d = L.standaardState();
+    if (s.ingesteld === undefined) s.ingesteld = true; // bestaande planner: geen startwizard
+    const d = L.legeState(L.today(now()));
     Object.keys(d).forEach(k => { if (s[k] === undefined) s[k] = d[k]; });
     ['lessen', 'termen', 'notities', 'blokken', 'dagen', 'dagUit', 'reeksen'].forEach(k => { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     s.clusters.instap = s.clusters.instap || {};
@@ -112,6 +113,7 @@
     const s = Sync.status;
     if (s === 'aanmelden') return { kl: 'warn', t: Sync.melding ? 'Nieuwe toegangscode nodig' : 'Niet gesynchroniseerd' };
     if (s === 'bezig') return { kl: 'bezig', t: 'Synchroniseren…' };
+    if (s === 'keuze') return { kl: 'warn', t: 'Kies welke planning' };
     if (s === 'offline') return { kl: 'warn', t: 'Offline · wordt later bijgewerkt' };
     if (s === 'fout') return { kl: 'err', t: 'Synchroniseren mislukt' };
     if (s === 'ok') return { kl: 'ok', t: 'Bijgewerkt ' + (Sync.laatste ? tijdKort(Sync.laatste) : '') };
@@ -129,8 +131,8 @@
   function syncModalHtml(m) {
     const x = syncTekst();
     const ingelogd = !!Sync.account;
-    const form = `<label class="f">Opslagplek<input class="inp" id="syRepo" value="${esc(m.repo != null ? m.repo : Sync.standaardRepo)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="f">Toegangscode (token)<input class="inp" id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    const form = `<label class="f">Toegangscode (token)<input class="inp" id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="f">Opslagplek <span class="small">(meestal niet nodig; bv. jouwnaam/dojo-data)</span><input class="inp" id="syRepo" value="${esc(m.repo != null ? m.repo : (Sync.repo || ''))}" placeholder="vanzelf gevonden" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         ${m.fout ? `<div class="err">${esc(m.fout)}</div>` : ''}
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="syncIn" ${m.bezig ? 'disabled' : ''}>${m.bezig ? 'Controleren…' : 'Verbinden'}</button></div>`;
     return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Synchroniseren" style="max-width:480px"><div class="dhd"><div class="l"><h2>Synchroniseren</h2></div><button type="button" class="btn icon ghost" data-a="close" aria-label="Sluiten">${ic('x', 's')}</button></div>
@@ -141,6 +143,50 @@
           <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="syncNu">Nu bijwerken</button><button type="button" class="btn" data-a="syncNieuw">Andere toegangscode</button><button type="button" class="btn danger" data-a="syncUit">Loskoppelen</button></div>`
         : `<p style="margin:0">Plak de toegangscode die je bij GitHub hebt gemaakt. Dat hoeft maar één keer per apparaat.</p>${form}`}
         <p class="small" style="margin:0">Ook zonder internet kun je gewoon verder. Je wijzigingen worden verstuurd zodra je weer online bent. Bij twee wijzigingen aan dezelfde les telt de nieuwste.</p>
+      </div></div>`;
+  }
+
+  // =========================================================
+  // STARTWIZARD (nieuwe gebruiker)
+  // =========================================================
+  const STAPPEN = [['welkom', 'Welkom'], ['jaar', 'Schooljaar'], ['clusters', 'Clusters'], ['rooster', 'Rooster'], ['klaar', 'Klaar']];
+  function startView() {
+    const st = ui.start || 'welkom'; const i = STAPPEN.findIndex(x => x[0] === st);
+    const kop = `<div class="head"><div class="ttl"><span class="logo">${LOGO_SVG}</span><h1>DOJO Planner instellen</h1></div></div>
+      ${i > 0 ? `<div class="subtabs wizsteps">${STAPPEN.slice(1).map((x, k) => `<button type="button" data-a="wizGa" data-v="${x[0]}" aria-pressed="${x[0] === st}">${k + 1}. ${x[1]}</button>`).join('')}</div>` : ''}`;
+    const nav = (terug, verder, label) => `<div class="wiznav">${terug ? `<button type="button" class="btn" data-a="wizGa" data-v="${terug}">${ic('left', 's')}Terug</button>` : '<span></span>'}<button type="button" class="btn pri" data-a="${verder === 'klaar!' ? 'wizKlaar' : 'wizGa'}" data-v="${verder}">${label || 'Volgende'}${ic('right', 's')}</button></div>`;
+    let body;
+    if (st === 'welkom') {
+      const mob = isMobiel();
+      body = `<div class="panel" style="max-width:640px"><h2>Welkom!</h2>
+        <p>DOJO Planner is een weekplanner voor je lessen: per les kies je de basisstof uit de methode, vink je vaktermen af en houd je bij hoe ver elk cluster is.</p>
+        ${mob ? `<p><b>Gebruik je de planner al op je laptop?</b> Koppel dan deze telefoon, dan verschijnt je planning hier vanzelf.</p>
+          <div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="btn pri" data-a="syncOpen">Telefoon koppelen</button><button type="button" class="btn" data-a="wizGa" data-v="jaar">Toch hier een nieuwe planner instellen</button></div>
+          <p class="small" style="margin-top:12px">Tip: het instellen gaat makkelijker op een laptop of computer.</p>`
+        : `<p>In drie korte stappen stel je de planner in: schooljaar, clusters en je vaste rooster. Alles kun je later nog aanpassen bij Instellingen en Clusterplanning. Meer uitleg staat in de <a href="handleiding.html" target="_blank" rel="noopener">handleiding</a>.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button type="button" class="btn pri" data-a="wizGa" data-v="jaar">Nieuwe planner instellen${ic('right', 's')}</button></div>
+          <p class="small" style="margin-top:16px">Gebruik je de planner al op een ander apparaat? <button type="button" class="linkbtn" data-a="syncOpen">Koppel dit apparaat</button>. Heb je een back-upbestand? <label class="linkbtn" style="position:relative;cursor:pointer">Back-up terugzetten<input type="file" accept=".json,application/json" id="backupFile" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%"></label>.</p><div id="bMsg"></div>`}
+      </div>`;
+    } else if (st === 'jaar') body = instJaar() + nav('welkom', 'clusters');
+    else if (st === 'clusters') body = instClusters().split('<div class="panel"><div class="ph2"><h2>Actieve clusters</h2>')[0] + `<div class="panel"><h2>Overige groepen</h2><p class="hint" style="margin:0">Heb je ook een mentoruur of andere groep zonder basisstoffen? Die voeg je later toe bij Clusterplanning.</p></div>` + nav('jaar', 'rooster');
+    else if (st === 'rooster') body = instRooster() + nav('clusters', 'klaar');
+    else {
+      const n = state.clusters.actief.length; const nl = state.rooster[0] ? Object.values(state.rooster[0].slots).reduce((a, d) => a + Object.keys(d).length, 0) : 0;
+      body = `<div class="panel" style="max-width:640px"><h2>Klaar om te beginnen</h2>
+        <p>${plural(n, 'cluster', 'clusters')} aangevinkt en ${plural(nl, 'les', 'lessen')} per week in je rooster.</p>
+        <p>Nog handig om te weten:</p><ul style="margin:0 0 6px;padding-left:20px;line-height:1.7"><li>Bij <b>Toetsweekplanning</b> vul je de data van de toetsweken en de toetsstof in.</li><li>Begin je halverwege het jaar? Zet bij <b>Clusterplanning</b> per cluster de <i>instapstand</i>.</li><li>Wil je de planner ook op je telefoon? Zie <b>Synchroniseren</b> links in het menu.</li></ul></div>` + nav('rooster', 'klaar!', 'Naar mijn weekplanner');
+    }
+    return kop + `<div class="stack">${body}</div>`;
+  }
+  function syncKeuzeHtml() {
+    const k = Sync.keuze || {}; const g = k.remote && k.remote.gewijzigd ? new Date(k.remote.gewijzigd).toLocaleString('nl-NL') : 'onbekend';
+    const n = st => Object.keys((st && st.lessen) || {}).length;
+    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Welke planning?" style="max-width:520px"><div class="dhd"><div class="l"><h2>Welke planning wil je gebruiken?</h2></div></div>
+      <div style="padding:18px 22px;display:flex;flex-direction:column;gap:12px">
+        <p style="margin:0">In je opslagplek staat al een planning (laatst gewijzigd ${esc(g)}, ${plural(n(k.remote), 'ingevulde les', 'ingevulde lessen')}). Op dit apparaat staat ook een planning (${plural(n(state), 'ingevulde les', 'ingevulde lessen')}).</p>
+        <button type="button" class="btn pri" data-a="syncKies" data-v="opslag" style="justify-content:flex-start;height:auto;padding:10px 14px;white-space:normal;text-align:left"><span><b>Planning uit de opslag gebruiken</b><br><span style="font-weight:400;opacity:.85">Aanbevolen. Wat nu op dit apparaat staat, wordt vervangen.</span></span></button>
+        <button type="button" class="btn" data-a="syncKies" data-v="apparaat" style="justify-content:flex-start;height:auto;padding:10px 14px;white-space:normal;text-align:left"><span><b>Planning van dit apparaat gebruiken</b><br><span style="font-weight:400;color:var(--mute)">De planning in de opslag wordt vervangen door die van dit apparaat.</span></span></button>
+        <button type="button" class="btn" data-a="syncKies" data-v="samen" style="justify-content:flex-start;height:auto;padding:10px 14px;white-space:normal;text-align:left"><span><b>Samenvoegen</b><br><span style="font-weight:400;color:var(--mute)">Beide houden. Bij dezelfde les wint de nieuwste wijziging.</span></span></button>
       </div></div>`;
   }
 
@@ -950,7 +996,7 @@
       <td><select class="inp" data-eigen="${i}" data-k="soort" aria-label="Soort">${['Vrij', '40-minutenrooster', '50-minutenrooster'].map(s => `<option ${s === e.soort ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td><button type="button" class="btn icon ghost" data-a="eigenDel" data-i="${i}" aria-label="Verwijderen">${ic('trash', 's')}</button></td></tr>`).join('');
     return `<div class="panel"><h2>Schooljaar ${esc(j.naam)}</h2><div class="row" style="max-width:720px;margin-top:12px"><label class="f">Eerste lesdag<input type="date" class="inp" data-jaar="eersteLesdag" value="${j.eersteLesdag}"></label><label class="f">Laatste lesdag<input type="date" class="inp" data-jaar="laatsteLesdag" value="${j.laatsteLesdag}"></label><label class="f">Vakantieregio<input class="inp" value="${esc(j.regio)}" disabled></label></div></div>
       <div class="panel"><div class="ph2"><div><h2>Vakanties en feestdagen</h2><span class="small">automatisch ingevuld</span></div><button type="button" class="btn" data-a="vakReset">Standaarddata terugzetten</button></div>
-        <p class="hint" style="margin:0 0 10px">Staan al klaar in de app (data van rijksoverheid.nl, regio Zuid, schooljaar 2026–2027). Je hoeft niets in te typen; alleen aanpassen als jouw school afwijkt.</p>
+        <p class="hint" style="margin:0 0 10px">Staan al klaar in de app (data van rijksoverheid.nl, regio Zuid, schooljaar ${esc(j.naam)}). Je hoeft niets in te typen; alleen aanpassen als jouw school afwijkt.</p>
         <table class="t"><thead><tr><th>Vakantie / feestdag</th><th>Van</th><th>Tot en met</th><th></th></tr></thead><tbody>${vak}</tbody></table></div>
       <div class="panel"><div class="ph2"><div><h2>Eigen vrije dagen en afwijkingen</h2><span class="small">alleen wat jouw school extra heeft</span></div><button type="button" class="btn" data-a="eigenAdd">${ic('plus', 's')}Toevoegen</button></div>
         ${eigen ? `<table class="t"><thead><tr><th>Omschrijving</th><th>Datum</th><th>Tot en met (optioneel)</th><th>Soort</th><th></th></tr></thead><tbody>${eigen}</tbody></table>` : '<p class="hint">Nog niets toegevoegd. Denk aan studiedagen, de vrijdag na Hemelvaart of een ouderavond met 40-minutenrooster.</p>'}
@@ -1040,8 +1086,8 @@
       <div class="panel"><h2>Back-up</h2><p class="hint" style="margin:4px 0 12px">Tip: zet back-ups in je OneDrive-map, bijvoorbeeld in de map <i>beheer</i> naast de planner. Maak er één per week (bv. op vrijdag).</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-a="backupSave">${ic('down', 's')}Back-up downloaden</button><label class="btn" style="position:relative">${ic('up', 's')}Back-up terugzetten<input type="file" accept=".json,application/json" id="backupFile" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></div>
         <p class="small" style="margin:10px 0 0">Laatste back-up: ${lb ? esc(new Date(lb).toLocaleString('nl-NL')) : 'nog nooit'}.</p><div id="bMsg"></div></div>
-      <div class="panel"><h2>Opnieuw beginnen</h2><p class="hint" style="margin:4px 0 12px">Wist alle invulling (lessen, aantekeningen, toetsweken, instellingen) en zet de planner terug naar de begininstellingen met jouw rooster. Maak eerst een back-up.</p><button type="button" class="btn danger" data-a="resetAll">Alles wissen</button></div>
-      <p class="small">DOJO Planner versie ${VERSIE}</p>`;
+      <div class="panel"><h2>Opnieuw beginnen</h2><p class="hint" style="margin:4px 0 12px">Wist alles (lessen, aantekeningen, toetsweken, rooster en clusters). Daarna stel je de planner opnieuw in. Maak eerst een back-up.</p><button type="button" class="btn danger" data-a="resetAll">Alles wissen</button></div>
+      <p class="small">DOJO Planner versie ${VERSIE}${syncAan() ? ' · <a href="handleiding.html" target="_blank" rel="noopener">Handleiding</a>' : ''}</p>`;
   }
   function browserNaam() { const u = navigator.userAgent; return /Edg\//.test(u) ? 'Microsoft Edge' : /Chrome\//.test(u) ? 'Google Chrome' : /Firefox\//.test(u) ? 'Firefox' : 'deze browser'; }
 
@@ -1124,6 +1170,7 @@
   // RENDER
   // =========================================================
   function viewHtml() {
+    if (state.ingesteld === false) return startView();
     if (ui.view === 'toets') return toetsView();
     if (ui.view === 'archief') return archiefView();
     if (ui.view === 'inst') return instView();
@@ -1135,7 +1182,7 @@
     const scroll = window.scrollY; const as = document.getElementById('archScroll');
     ui.renderLater = false;
     const mob = isMobiel(); document.body.classList.toggle('mobiel', mob);
-    app.innerHTML = mob ? mobielHtml() : `<div class="app">${navHtml()}<main id="main">${viewHtml()}</main></div>`;
+    app.innerHTML = (mob && state.ingesteld === false) ? `<div class="mob"><main id="main">${startView()}</main></div>` : mob ? mobielHtml() : `<div class="app">${navHtml()}<main id="main">${viewHtml()}</main></div>`;
     window.scrollTo(0, scroll);
     const as2 = document.getElementById('archScroll'); if (as2) as2.scrollTop = (as && !ui.archNaarOnder) ? as.scrollTop : as2.scrollHeight;
     ui.archNaarOnder = false;
@@ -1148,7 +1195,7 @@
     const m = ui.modal;
     const ov = root.querySelector('.overlay'); const st = ov ? ov.scrollTop : 0;
     const pl = root.querySelector('.pl'); const pst = pl ? pl.scrollTop : 0;
-    const fn = { les: lesModalHtml, leeg: leegModalHtml, opm: opmModalHtml, twov: twovModalHtml,  instap: instapModalHtml, daguit: dagUitHtml, rcell: rcellModalHtml, rnieuw: roosterNieuwHtml, confirm: confirmHtml, import: importHtml, sync: syncModalHtml }[m.kind];
+    const fn = { les: lesModalHtml, leeg: leegModalHtml, opm: opmModalHtml, twov: twovModalHtml,  instap: instapModalHtml, daguit: dagUitHtml, rcell: rcellModalHtml, rnieuw: roosterNieuwHtml, confirm: confirmHtml, import: importHtml, sync: syncModalHtml, keuze: syncKeuzeHtml }[m.kind];
     const first = !ov;
     root.innerHTML = `<div class="overlay" data-a="overlay">${fn(m)}</div>`;
     const ov2 = root.querySelector('.overlay'); ov2.scrollTop = st;
@@ -1167,6 +1214,9 @@
       try { await Sync.verbind(tok, repo); m.bezig = false; m.nieuw = false; renderModal(); toast('Verbonden. Je planning wordt nu gesynchroniseerd.'); }
       catch (e) { m.bezig = false; m.fout = e.message; renderModal(); }
     },
+    wizGa(ds) { ui.start = ds.v; render(); window.scrollTo(0, 0); },
+    wizKlaar() { state.ingesteld = true; ui.start = null; ui.view = 'week'; commit(); window.scrollTo(0, 0); },
+    syncKies(ds) { ui.modal = null; Sync.kies(ds.v); render(); },
     syncNieuw() { ui.modal.nieuw = true; renderModal(); },
     syncUit() { vraag('Loskoppelen?', 'Je planning blijft op dit apparaat staan, maar wordt niet meer gelijkgehouden met je andere apparaat. Je kunt later opnieuw verbinden met de toegangscode.', 'Loskoppelen', () => { Sync.afmelden(); ui.modal = null; render(); }); },
     syncNu() { Sync.nu(); },
@@ -1268,7 +1318,7 @@
     archLast() { ui.archWeek = L.addDays(L.mondayOf(L.today(now())), -7); render(); },
     // instellingen
     instTab(ds) { ui.inst = ds.v; render(); },
-    vakReset() { vraag('Standaarddata terugzetten?', 'De vakanties en feestdagen worden teruggezet naar de data van rijksoverheid.nl (regio Zuid). Je eigen vrije dagen blijven staan.', 'Terugzetten', () => { state.jaar.vakanties = L.standaardState().jaar.vakanties; commit(); }); },
+    vakReset() { vraag('Standaarddata terugzetten?', 'De vakanties en feestdagen worden teruggezet naar de data van rijksoverheid.nl (regio Zuid). Je eigen vrije dagen blijven staan.', 'Terugzetten', () => { const v = L.vakantiesVoor(state.jaar.naam); if (v) state.jaar.vakanties = v.vakanties; commit(); }); },
     eigenAdd() { state.jaar.eigenDagen.push({ id: uid('e'), omschrijving: '', van: L.today(now()), tot: '', soort: 'Vrij' }); commit(); },
     eigenDel(ds) { state.jaar.eigenDagen.splice(Number(ds.i), 1); commit(); },
     clToggle(ds) {
@@ -1316,7 +1366,7 @@
     mTemplate() { const R = L.methodeNaarRijen(methodeData()); const data = window.XLSX.write([{ name: 'Basisstoffen', rows: R.bs, widths: [8, 9, 10, 9, 34, 12, 40] }, { name: 'Vaktermen', rows: R.vt, widths: [8, 9, 9, 12, 36, 40] }, { name: 'Uitleg', rows: uitlegRijen(), widths: [110] }]); bestandOpslaan('DOJO-methode-sjabloon.xlsx', data, 'mMsg'); },
     importOk() { const m = ui.modal; state.methode = Object.assign({}, m.methode, { importDatum: L.today(now()) }); M = L.indexMethode(methodeData()); ui.modal = null; commit(); toast('Methode-inhoud geïmporteerd.'); },
     backupSave() { const data = JSON.stringify({ app: 'DOJO Planner', versie: VERSIE, gemaakt: new Date().toISOString(), state }, null, 1); bestandOpslaan('DOJO-Planner-backup-' + L.today(now()) + '.json', data, 'bMsg', () => { state.laatsteBackup = new Date().toISOString(); commit(); toast('Back-up gemaakt.'); }); },
-    resetAll() { vraag('Alles wissen?', 'Alle invulling wordt gewist en de planner gaat terug naar de begininstellingen met jouw rooster. Dit kun je alleen ongedaan maken met een back-up.', 'Alles wissen', () => { const lb = state.laatsteBackup; state = L.standaardState(); state.laatsteBackup = lb; M = L.indexMethode(methodeData()); commit(); toast('Planner gewist.'); }, true); }
+    resetAll() { vraag('Alles wissen?', 'Alle invulling, het rooster en de clusters worden gewist. Daarna stel je de planner opnieuw in. Dit kun je alleen ongedaan maken met een back-up.', 'Alles wissen', () => { const lb = state.laatsteBackup; state = L.legeState(L.today(now())); state.laatsteBackup = lb; M = L.indexMethode(methodeData()); commit(); toast('Planner gewist.'); }, true); }
   };
   function uitlegRijen() {
     return [['Uitleg DOJO Planner – methode-import'], ['Dit bestand is het vaste format om basisstoffen en vaktermen in de planner te zetten (Instellingen › Methode › importeren).'], [''],
@@ -1471,7 +1521,7 @@
   // ---------- start ----------
   function start() {
     const saved = Store.load();
-    state = saved ? migrate(saved) : L.standaardState();
+    state = saved ? migrate(saved) : L.legeState(L.today(now()));
     if (!saved) { state.gemaakt = new Date().toISOString(); Store.save(state); }
     M = L.indexMethode(methodeData());
     vorige = clone(state);
@@ -1481,7 +1531,7 @@
     if (L.weekday(L.today(now())) >= 6) ui.week = L.addDays(ui.week, 7);
     render();
     if (window.Sync) {
-      Sync.onChange = () => { renderSync(); };
+      Sync.onChange = () => { if (Sync.status === 'keuze' && !(ui.modal && ui.modal.kind === 'keuze')) { ui.modal = { kind: 'keuze' }; renderModal(); } renderSync(); };
       Sync.init({
         get: () => state,
         set: st => { state = migrate(st); vorige = clone(state); Store.save(state); M = L.indexMethode(methodeData()); rev++; if (ui.modal || bezigMetTypen()) { ui.renderLater = true; renderSync(); } else render(); }
@@ -1489,6 +1539,6 @@
     }
   }
   function bezigMetTypen() { const a = document.activeElement; return !!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
-  window.DOJO = { get state() { return state; }, ui, commit, setNow(d) { nowOverride = d; rev++; ui.week = L.mondayOf(L.today(now())); render(); }, render, A, reload() { state = migrate(Store.load() || L.standaardState()); M = L.indexMethode(methodeData()); rev++; render(); } };
+  window.DOJO = { get state() { return state; }, ui, commit, setNow(d) { nowOverride = d; rev++; ui.week = L.mondayOf(L.today(now())); render(); }, render, A, reload() { state = migrate(Store.load() || L.legeState(L.today(now()))); M = L.indexMethode(methodeData()); rev++; render(); } };
   start();
 })();
