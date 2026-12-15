@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.4';
+  const VERSIE = '3.5';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -736,7 +736,7 @@
   function lesModalHtml(m) {
     const l = m.les, k = clColor(l.cluster), d = m.draft, ro = m.ro;
     const meta = `${isMobiel() ? L.DAGEN_KORT[L.weekday(l.date)] + ' ' + L.fmtKort(l.date).replace(/^\S+\s/, '') : L.fmtLang(l.date)} · ${l.extra ? 'extra les' : l.uur + 'e uur'} · ${l.start}–${l.eind}${l.lokaal ? ' · lokaal ' + esc(l.lokaal) : ''}`;
-    const heeftInhoud = !!(l.rec && (l.rec.type || l.rec.uit));
+    const heeftInhoud = !!(l.rec && (l.rec.type || l.rec.uit || l.rec.notitie));
     const breed = !isMobiel() && (d.type === 'Basisstof' || d.type === 'Herhaling') && !!toetsstofData(m);
     return `<div class="dialog ${breed ? 'lv2' : ''}" role="dialog" aria-modal="true" aria-label="Les ${esc(l.cluster)}">
       <div class="dhd"><div class="l"><span class="chip" style="background:${k[0]};color:${l.overig ? '#3E4652' : k[1]}">${esc(l.cluster)}</span><span class="meta">${meta}</span>${ro ? '<span class="ro-pill">Alleen lezen</span>' : ''}</div><button type="button" class="btn icon" data-a="close" aria-label="Sluiten">${ic('x', 's')}</button></div>
@@ -779,7 +779,7 @@
   function lesOpslaan(m) {
     const l = m.les, d = m.draft;
     const rec = recUitDraft(l, d);
-    const leeg = !rec.type && !rec.uit && !l.extra;
+    const leeg = !rec.type && !rec.uit && !rec.notitie && !l.extra;
     if (leeg) delete state.lessen[l.id]; else state.lessen[l.id] = rec;
     bewaarTermen(l, d, rec);
     ui.modal = null; commit();
