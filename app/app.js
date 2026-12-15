@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.6';
+  const VERSIE = '3.7';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -222,9 +222,10 @@
       const ppm = Math.min(2.2, Math.max(1.2, avail / (zicht - startMin)));
       const H = Math.round((endMin - startMin) * ppm); const y = m => Math.round((m - startMin) * ppm);
       const hours = []; for (let h = Math.ceil(startMin / 60); h * 60 <= endMin; h++) hours.push(h * 60);
-      const axis = `<div class="axis"><div style="height:58px"></div><div class="tl" style="height:${H}px"><span style="top:0">${L.hhmm(startMin)}</span>${hours.filter(m => m > startMin).map(m => `<span style="top:${y(m)}px">${L.hhmm(m)}</span>`).join('')}</div></div>`;
+      const nuDag = d === t && ['les', 'uit', 'toetsweek'].includes(L.dagInfo(state, t).type);
+      const axis = `<div class="axis"><div style="height:58px"></div><div class="tl" style="height:${H}px"><span style="top:0">${L.hhmm(startMin)}</span>${hours.filter(m => m > startMin).map(m => `<span style="top:${y(m)}px">${L.hhmm(m)}</span>`).join('')}${nuDag ? nuAs({ s: startMin, ppm, H }) : ''}</div></div>`;
       const lines = `<div class="gridlines" style="top:58px;height:${H}px">${hours.filter(m => m > startMin).map(m => `<i style="top:${y(m)}px"></i>`).join('')}</div>`;
-      body = `<div class="week m1">${axis}<div class="days">${lines}${dayCol(d, { y, ppm, H, ro, details, t })}</div></div>`;
+      body = `<div class="week m1">${axis}<div class="days">${lines}${dayCol(d, { y, ppm, H, ro, details, t, s: startMin })}</div></div>`;
     }
     return `<div class="mob"><header class="mhead">
         <div class="mrow"><span class="logo">${LOGO_SVG}</span><div class="mt"><small>Week ${L.isoWeek(ma)}${ro ? ' · alleen lezen' : ''}</small><b>${esc(titel)}</b></div>
@@ -311,13 +312,28 @@
     const H = Math.round((endMin - startMin) * ppm);
     const y = m => Math.round((m - startMin) * ppm);
     const hours = []; for (let h = Math.ceil(startMin / 60); h * 60 <= endMin; h++) hours.push(h * 60);
-    const axis = `<div class="axis"><div style="height:58px"></div><div class="tl" style="height:${H}px"><span style="top:0">${L.hhmm(startMin)}</span>${hours.filter(m => m > startMin).map(m => `<span style="top:${y(m)}px">${L.hhmm(m)}</span>`).join('')}</div></div>`;
+    const nuDag = dates.includes(t) && ['les', 'uit', 'toetsweek'].includes(L.dagInfo(state, t).type);
+    const axis = `<div class="axis"><div style="height:58px"></div><div class="tl" style="height:${H}px"><span style="top:0">${L.hhmm(startMin)}</span>${hours.filter(m => m > startMin).map(m => `<span style="top:${y(m)}px">${L.hhmm(m)}</span>`).join('')}${nuDag ? nuAs({ s: startMin, ppm, H }) : ''}</div></div>`;
     const lines = `<div class="gridlines" style="top:58px;height:${H}px">${hours.filter(m => m > startMin).map(m => `<i style="top:${y(m)}px"></i>`).join('')}</div>`;
-    const cols = dates.map(d => dayCol(d, { y, ppm, H, ro: opts.ro, details, t })).join('');
+    const cols = dates.map(d => dayCol(d, { y, ppm, H, ro: opts.ro, details, t, s: startMin })).join('');
     return `<div class="week">${axis}<div class="days">${lines}${cols}</div>${weekendCol(ma, opts)}</div>
       ${opts.archief ? `<p class="hint" style="margin-top:10px">Weken tot 4 weken terug: klik op een les om de details te zien (alleen lezen). Oudere weken: alleen het weekoverzicht, zonder details.</p>` : (!details ? '<p class="hint" style="margin-top:10px">Deze week is langer dan 4 weken geleden: alleen het weekoverzicht, zonder details.</p>' : '')}`;
   }
 
+  // Tijdlijn "nu": rode lijn met bolletje op vandaag, achter de lessen; tijdlabel in de tijdas
+  function nuMin() { const n = now(); return n.getHours() * 60 + n.getMinutes(); }
+  function nuAs(g) { return `<div class="nupill" data-s="${g.s}" data-ppm="${g.ppm}" data-h="${g.H}"></div>`; }
+  function nuZet() {
+    const m = nuMin();
+    document.querySelectorAll('.nulijn,.nupill').forEach(e => {
+      const y = Math.round((m - +e.dataset.s) * +e.dataset.ppm), ok = y >= 0 && y <= +e.dataset.h;
+      e.style.display = ok ? '' : 'none'; e.style.top = y + 'px';
+      if (e.classList.contains('nupill')) {
+        e.textContent = L.hhmm(m);
+        e.parentNode.querySelectorAll('span').forEach(sp => { sp.style.visibility = ok && Math.abs(parseFloat(sp.style.top) - y) < 12 ? 'hidden' : ''; });
+      }
+    });
+  }
   function dayCol(d, g) {
     const info = L.dagInfo(state, d);
     const isToday = d === g.t;
@@ -340,7 +356,7 @@
       const tag = g.ro ? 'div' : `button type="button" data-a="dagUit" data-date="${d}"`;
       body = `<${tag} class="uitdag" style="top:1px;height:${g.y(eind) - 3}px"><b>${esc(info.label)}</b><span>Hele dag uitgeschakeld${g.ro ? '' : ' · klik om te wijzigen'}</span></${g.ro ? 'div' : 'button'}>` + naSchoolHtml(d, info, g) + blokkenHtml(d, info, g, 'Opmerking');
     }
-    const nowl = '';
+    const nowl = isToday && g.s !== undefined && (info.type === 'les' || info.type === 'uit' || info.type === 'toetsweek') ? `<div class="nulijn" data-s="${g.s}" data-ppm="${g.ppm}" data-h="${g.H}" aria-hidden="true"><i></i></div>` : '';
     return `<div class="day">${head}<div class="dcol" style="height:${g.H}px">${body}${nowl}</div></div>`;
   }
   // ruimte na de lessen tot 18:00 voor aantekeningen (Opmerking met eigen tijden)
@@ -1263,7 +1279,7 @@
     ui.archNaarOnder = false;
     renderModal();
     bindDrop();
-    ui.hlHover = null; ui.hlWacht = null; clearTimeout(ui.hlTimer); hlZet();
+    ui.hlHover = null; ui.hlWacht = null; clearTimeout(ui.hlTimer); hlZet(); nuZet();
   }
   function renderModal() {
     let root = document.getElementById('modal');
@@ -1619,7 +1635,7 @@
   window.addEventListener('resize', () => { if (Math.abs(window.innerHeight - lastH) > 40 || Math.abs(window.innerWidth - lastW) > 40) { lastW = window.innerWidth; lastH = window.innerHeight; if (ui.view !== 'inst' && ui.view !== 'clusters') render(); } });
   window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { state = migrate(JSON.parse(e.newValue)); vorige = clone(state); M = L.indexMethode(methodeData()); rev++; render(); } catch (x) { } } });
   // elke minuut: nu-lijn en 'voorbij' bijwerken
-  setInterval(() => { const a = document.activeElement; if (ui.modal || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; rev++; if (ui.view === 'week' || ui.view === 'toets') render(); }, 60000);
+  setInterval(() => { nuZet(); const a = document.activeElement; if (ui.modal || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; rev++; if (ui.view === 'week' || ui.view === 'toets') render(); }, 60000);
 
   // ---------- start ----------
   function start() {
