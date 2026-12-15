@@ -204,14 +204,17 @@
   // Status van één basisstof voor één cluster.
   // Regel: gedaan zodra de laatste les waarin hij gepland stond voorbij is.
   // Later opnieuw gepland = weer open tot die latere les voorbij is.
-  function bsStatus(state, idx, cluster, id, now) {
-    const ls = idx[cluster + '|' + id] || [];
+  // per: optionele periode {van, tot, tw} (zie periodeVoorTw/periodeVanDatum): alleen lessen in die periode
+  // tellen, en de instapstand alleen als hij voor die periode is gezet (schone lei per periode).
+  function bsStatus(state, idx, cluster, id, now, per) {
+    let ls = idx[cluster + '|' + id] || [];
+    if (per) ls = ls.filter(l => inPeriode(per, l.date));
     if (ls.length) {
       const last = ls[ls.length - 1];
       if (isVoorbij(last, now)) return { status: 'gedaan', les: last, lessen: ls };
       return { status: 'gepland', les: last, lessen: ls };
     }
-    const inst = state.clusters.instap && state.clusters.instap[cluster];
+    const inst = instapVoor(state, cluster, per);
     if (inst && (inst.gedaan || []).indexOf(id) >= 0) return { status: 'gedaan', instap: true, lessen: [] };
     return { status: 'open', lessen: [] };
   }
@@ -226,6 +229,47 @@
     const tws = (state.toetsweken || []).filter(x => x.van && x.tot && x.tot < tw.van).sort((a, b) => a.tot < b.tot ? -1 : 1);
     return tws.length ? tws[tws.length - 1].tot : null;
   }
+
+  // ---------- De periode: één regel voor alle tellers ----------
+  // Een periode loopt van het einde van de vorige toetsweek tot het begin van de volgende
+  // (beide grenzen niet meegerekend). Alles wat telt (BS gedaan, herhaling, instapstand,
+  // aangevinkte vaktermen, lessen tot toetsweek) telt alleen binnen de eigen periode.
+  function twsMetData(state) { return (state.toetsweken || []).filter(x => x.van && x.tot).sort((a, b) => a.van < b.van ? -1 : 1); }
+  function periodeVoorTw(state, tw) {
+    return { van: vorigeToetsweekEinde(state, tw) || '0000-00-00', tot: tw.van, tw };
+  }
+  // Periode waarin een lesdatum valt (de toetsweek erna, of na de laatste toetsweek: tot het einde van het jaar)
+  function periodeVanDatum(state, d) {
+    const tw = twsMetData(state).find(t => t.van > d);
+    if (tw) return periodeVoorTw(state, tw);
+    const vor = twsMetData(state).filter(t => t.tot < d).pop();
+    return { van: vor ? vor.tot : '0000-00-00', tot: '9999-12-31', tw: null };
+  }
+  function inPeriode(per, d) { return !per || (d > per.van && d < per.tot); }
+  // Instapstand van een cluster, alleen als hij bij deze periode hoort.
+  // Een instapstand hoort bij de toetsweek waarvoor hij is gezet (inst.tw). Zonder tw (oude gegevens): altijd.
+  function instapVoor(state, cluster, per) {
+    const inst = state.clusters && state.clusters.instap && state.clusters.instap[cluster];
+    if (!inst) return null;
+    if (!per || !inst.tw) return inst;
+    return per.tw && per.tw.id === inst.tw ? inst : null;
+  }
+  // Telt een aangevinkte vakterm (gemarkeerd in les lesId) mee voor een les op datum d?
+  // Alleen als die les nog bestaat, niet uit staat en in dezelfde periode valt.
+  function termTelt(state, lesById, lesId, d) {
+    const l = lesById[lesId];
+    if (!l || isUit(l)) return false;
+    return inPeriode(periodeVanDatum(state, d), l.date);
+  }
+  // Uniek nummer voor een extra les (ook als laptop en telefoon tegelijk een extra les in hetzelfde uur maken)
+  function extraLesId(state, date, uur) {
+    let id;
+    do { id = date + '_' + uur + 'x' + Math.random().toString(36).slice(2, 7); } while (state.lessen && state.lessen[id]);
+    return id;
+  }
+  // Is een geplande les een les voor nieuwe stof? Leeg of Basisstof: ja. Practicum, Overig, Herhaling: nee.
+  function isStofles(l) { return !(l.rec && l.rec.type && l.rec.type !== 'Basisstof'); }
+
   function stofVoorCluster(tw, cluster) {
     const c = cohortVan(cluster); if (!c || !tw || !tw.stof) return [];
     const s = tw.stof[c.code]; if (!s) return [];
@@ -236,8 +280,8 @@
 
   // Herhaling-lessen van een cluster in de periode vóór deze toetsweek
   function herhaalLessen(state, lessen, tw, cluster) {
-    const vanaf = vorigeToetsweekEinde(state, tw) || '0000-00-00';
-    return lessen.filter(l => l.cluster === cluster && l.rec && !l.rec.uit && l.rec.type === 'Herhaling' && l.date > vanaf && l.date < tw.van)
+    const per = periodeVoorTw(state, tw);
+    return lessen.filter(l => l.cluster === cluster && l.rec && !l.rec.uit && l.rec.type === 'Herhaling' && inPeriode(per, l.date))
       .sort((x, y) => dateTime(x.date, x.start) - dateTime(y.date, y.start));
   }
 
@@ -245,13 +289,15 @@
   function herhaalStatus(state, lessen, tw, cluster, now) {
     const coh = cohortVan(cluster); const reserv = herhaalVoorCohort(tw, coh ? coh.code : '');
     const hl = herhaalLessen(state, lessen, tw, cluster);
-    const inst = (state.clusters.instap && state.clusters.instap[cluster] && state.clusters.instap[cluster].herh) || {};
+    const ins = instapVoor(state, cluster, periodeVoorTw(state, tw));
+    const inst = (ins && ins.herh) || {};
     return Object.keys(reserv).filter(th => Number(reserv[th]) > 0).map(th => {
       const n = Number(reserv[th]);
       const ls = hl.filter(l => l.rec.thema === th);
       const voorbij = ls.filter(l => isVoorbij(l, now)).length;
       const vooraf = Math.max(0, Number(inst[th]) || 0);
-      return { thema: th, n, gegeven: Math.min(n, voorbij + vooraf), lesGegeven: voorbij, instap: vooraf, gepland: ls.length - voorbij };
+      const gegeven = Math.min(n, voorbij + vooraf);
+      return { thema: th, n, gegeven, lesGegeven: voorbij, instap: vooraf, gepland: ls.length - voorbij, plekOver: n - gegeven };
     });
   }
 
@@ -264,29 +310,44 @@
     const res = { tw, lesweken: 0, clusters: {}, bezig: false };
     if (!tw) return res;
     res.bezig = t >= tw.van;
-    // lesweken: weken vanaf deze week tot de toetsweekweek met minstens één lesdag (vanaf vandaag)
+    const per = periodeVoorTw(state, tw);
+    res.periode = per;
+    // telling begint vandaag, of (voor een latere toetsweek) pas na het einde van de vorige toetsweek
+    const start = t > per.van ? t : addDays(per.van, 1);
+    // lesweken: weken vanaf de start tot en met de week waarin de toetsweek begint, met minstens één lesdag ervóór
     const twMa = mondayOf(tw.van);
-    let ma = mondayOf(t);
-    while (ma < twMa) {
+    let ma = mondayOf(start);
+    while (ma <= twMa) {
       let heeftLes = false;
-      for (let i = 0; i < 5; i++) { const d = addDays(ma, i); if (d >= t && d < tw.van && dagInfo(state, d).type === 'les') { heeftLes = true; break; } }
+      for (let i = 0; i < 5; i++) { const d = addDays(ma, i); if (d >= start && d < tw.van && dagInfo(state, d).type === 'les') { heeftLes = true; break; } }
       if (heeftLes) res.lesweken++;
       ma = addDays(ma, 7);
     }
     lesClusters(state).forEach(c => {
       const coh = cohortVan(c);
-      const komend = lessen.filter(l => l.cluster === c && !isUit(l) && !isVoorbij(l, now) && l.date < tw.van);
+      const komend = lessen.filter(l => l.cluster === c && !isUit(l) && !isVoorbij(l, now) && l.date >= start && inPeriode(per, l.date));
       const hs = herhaalStatus(state, lessen, tw, c, now);
       let resterend = 0, gereserveerd = 0, herhGegeven = 0;
       hs.forEach(h => { gereserveerd += h.n; herhGegeven += h.gegeven; resterend += h.n - h.gegeven; });
+      // komende lessen die al als iets anders dan Basisstof zijn ingevuld, gaan af van "lessen voor nieuwe stof":
+      // Practicum, Overig, en Herhaling voor zover die niet al in de nog openstaande reservering zit
+      const plek = {}; hs.forEach(h => { plek[h.thema] = h.plekOver; });
+      let anders = 0, herhExtra = 0;
+      komend.forEach(l => {
+        if (isStofles(l)) return;
+        if (l.rec.type === 'Herhaling' && plek[l.rec.thema] > 0) { plek[l.rec.thema]--; return; }
+        anders++; if (l.rec.type === 'Herhaling') herhExtra++;
+      });
       const stof = stofVoorCluster(tw, c);
       let gedaan = 0;
-      stof.forEach(id => { if (bsStatus(state, idx, c, id, now).status === 'gedaan') gedaan++; });
+      stof.forEach(id => { if (bsStatus(state, idx, c, id, now, per).status === 'gedaan') gedaan++; });
       res.clusters[c] = {
         lessen: komend.length,
         herhaling: resterend,
+        anders,
+        herhExtra,
         gereserveerd,
-        nieuw: Math.max(0, komend.length - resterend),
+        nieuw: Math.max(0, komend.length - resterend - anders),
         bsTotaal: stof.length,
         bsGedaan: gedaan,
         bsTeDoen: stof.length - gedaan,
@@ -494,6 +555,7 @@
     bsId, indexMethode, leerjaarLabel, cohortVan, isOverigGroep, overigLabel, kleur, lesClusters, clusterSort,
     roosterVoor, standaardModus, dagInfo, lesTijden, lessenOp, lessenTussen, alleLessen, jaarGrenzen,
     isVoorbij, isGevuld, isUit, bsIndex, bsStatus, volgendeToetsweek, vorigeToetsweekEinde, stofVoorCluster,
+    periodeVoorTw, periodeVanDatum, inPeriode, instapVoor, termTelt, extraLesId, isStofles,
     herhaalVoorCohort, herhaalLessen, herhaalStatus, tellers, themaGetoetstIn, lanes, standaardState, legeState, schooljaarVoor,
     KOP_BS, KOP_VT, VAKANTIES_ZUID, vakantiesVoor, pasen, methodeNaarRijen, rijenNaarMethode, methodeVerschil
   };

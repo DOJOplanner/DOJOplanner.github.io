@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.2';
+  const VERSIE = '3.3';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -58,6 +58,10 @@
     // v1.2 had een optie 'alle stof gedaan' (start '*'): die klopte niet en is vervallen
     Object.keys(s.clusters.instap).forEach(c => { const x = s.clusters.instap[c]; if (x && x.start === '*') { delete x.start; x.gedaan = []; if (!x.herh || !Object.keys(x.herh).length) delete s.clusters.instap[c]; } }); s.clusters.overig = s.clusters.overig || [];
     s.jaar.eigenDagen = s.jaar.eigenDagen || [];
+    // v3.3: een instapstand hoort bij de toetsweek waarvoor hij gezet is (schone lei per periode).
+    // Oude instapstanden zonder koppeling horen bij de eerstvolgende toetsweek.
+    const vtw = L.volgendeToetsweek(s, now());
+    if (vtw) Object.keys(s.clusters.instap).forEach(c => { const x = s.clusters.instap[c]; if (x && !x.tw) x.tw = vtw.id; });
     return s;
   }
   function methodeData() { return state.methode || window.METHODE; }
@@ -237,7 +241,7 @@
     const item = (v, icn, t) => `<button type="button" data-a="nav" data-v="${v}" ${ui.view === v ? 'aria-current="page"' : ''}>${ic(icn)}${t}</button>`;
     return `<nav class="side" aria-label="Menu">
       <div class="brand"><span class="logo" style="background:none">${LOGO_SVG}</span>DOJO Planner</div>
-      <div class="menu">${item('week', 'cal', 'Week')}${item('clusters', 'users', 'Clusterplanning')}${item('toets', 'clip', 'Toetsweekplanning')}${item('archief', 'arch', 'Archief')}${item('inst', 'gear', 'Instellingen')}</div>
+      <div class="menu">${item('week', 'cal', 'Week')}${item('toets', 'clip', 'Toetsweekplanning')}${item('clusters', 'users', 'Clusterplanning')}${item('archief', 'arch', 'Archief')}${item('inst', 'gear', 'Instellingen')}</div>
       <div id="syncChip">${syncChipHtml()}</div>
       ${twBox()}
       ${backupHint()}
@@ -263,7 +267,7 @@
     const geenStof = L.lesClusters(state).every(c => !T.clusters[c].bsTotaal && !T.clusters[c].gereserveerd);
     return `<div class="twbox"><h3>${esc(T.tw.naam)}</h3><div class="sub">${esc(sub)}</div>${rows}
       ${geenStof ? `<div class="small" style="padding:4px 0 6px">Nog geen stof gekozen. <button type="button" class="linkbtn" data-a="nav" data-v="toets">Stof kiezen</button></div>` : ''}
-      <div class="twlegend">Lessen: tot de toetsweek, zonder herhaling.<br>BS: basisstoffen nog te doen.<br>Balk: basisstoffen en herhaallessen samen.<br>Gedaan: de les is voorbij.</div></div>`;
+      <div class="twlegend">Lessen: voor nieuwe stof, tot de toetsweek (zonder herhaling, Practicum en Overig).<br>BS: basisstoffen nog te doen.<br>Balk: basisstoffen en herhaallessen samen.<br>Gedaan: de les is voorbij.</div></div>`;
   }
 
   // =========================================================
@@ -412,7 +416,7 @@
     const tag = klik ? `button type="button" data-a="openLes" data-id="${l.id}"` : 'div';
     const endTag = klik ? 'button' : 'div';
     const voorbij = L.isVoorbij(l, now());
-    const vink = voorbij && gevuld && !uit ? `<span class="vink" title="Gedaan: de les is voorbij" style="color:${k[1]}">${ic('check')}</span>` : '';
+    const vink = voorbij && gevuld && !uit ? `<span class="vink" title="Gedaan: de les is voorbij" style="color:#AEB5BF">${ic('check')}</span>` : '';
     const noot = l.rec && l.rec.notitie ? l.rec.notitie.replace(/\s*\n\s*/g, ' · ') : '';
     const lines = Math.max(1, Math.floor((p.h - 9) / 16) - (noot ? 1 : 0));
     let inhoud;
@@ -506,7 +510,7 @@
     }
     else inner += `<label class="f">Omschrijving<input class="inp" data-m="tekst" value="${esc(d.tekst)}" ${ro ? 'disabled' : ''} maxlength="120" placeholder="${d.type === 'Practicum' ? 'bv. DNA-isolatie uit kiwi' : 'bv. Mentoruur, film, toets nabespreken'}"></label>
       ${opmVeld(d, ro)}
-      ${d.type === 'Practicum' ? '<div class="info">Een Practicum-les heeft geen basisstof en telt dus niet mee voor de voortgang van basisstoffen. Hij telt wel als les in de teller.</div>' : ''}`;
+      ${!l.overig ? `<div class="info">Een ${d.type}-les heeft geen basisstof. Hij telt niet mee voor de voortgang en gaat af van de lessen voor nieuwe stof.</div>` : ''}`;
     html += d.uit ? `<div class="dimmed stack">${inner}</div>` : inner;
     return html;
   }
@@ -520,8 +524,14 @@
     const p = m.draft.termen[id];
     if (p && Object.prototype.hasOwnProperty.call(p, term)) return p[term];
     const c = state.termen[termKey(m.les.cluster, id)];
-    return c ? (c[term] || null) : null;
+    const v = c ? (c[term] || null) : null;
+    if (!v || v === m.les.id) return v;
+    // schone lei: alleen vinkjes uit een les die nog bestaat, niet uit staat en in dezelfde periode valt
+    return L.termTelt(state, lesById(), v, m.les.date) ? v : null;
   }
+  function lesById() { const D = derived(); if (!D.byId) { D.byId = {}; D.lessen.forEach(l => { D.byId[l.id] = l; }); } return D.byId; }
+  // periode van een les (voor BS-status in lesvenster en kiezer)
+  function perLes(l) { return L.periodeVanDatum(state, l.date); }
   function twVoorLes(l) { return (state.toetsweken || []).filter(t => t.van && t.tot && t.van > l.date).sort((a, b) => a.van < b.van ? -1 : 1)[0] || null; }
   // Toetsstof van de eerstvolgende toetsweek: basisstoffen + gereserveerde herhaalthema's, klaar om te kiezen
   function toetsstofData(m) {
@@ -533,7 +543,8 @@
     const bs = L.stofVoorCluster(tw, l.cluster).filter(id => M.bs[id]);
     const hs = L.herhaalStatus(state, D.lessen, tw, l.cluster, nu).filter(h => M.themas[h.thema]);
     if (!bs.length && !hs.length) return null;
-    const rij = id => { const s = L.bsStatus(state, idx, l.cluster, id, nu); return { id, b: M.bs[id], st: s.status, les: s.les, inLes: m.draft.type === 'Basisstof' && m.draft.bs.indexOf(id) >= 0 }; };
+    const pLes = perLes(l);
+    const rij = id => { const s = L.bsStatus(state, idx, l.cluster, id, nu, pLes); return { id, b: M.bs[id], st: s.status, les: s.les, inLes: m.draft.type === 'Basisstof' && m.draft.bs.indexOf(id) >= 0 }; };
     const themas = []; const per = {};
     bs.forEach(id => { const tk = M.bs[id].themaKey; if (!per[tk]) { per[tk] = []; themas.push(tk); } per[tk].push(rij(id)); });
     return { tw, themas, per, hs, alle: themas.reduce((a, tk) => a.concat(per[tk]), []) };
@@ -606,9 +617,9 @@
       const cb = i === b.termen.length - 1 ? 'transparent' : (i < hdl ? k[1] : '#DDE1E6');
       const pt = i < hdl ? `<span class="pt" style="background:${k[1]}"></span>` : '';
       const hd = i === hdl ? `<span class="hd" style="border-color:${k[1]}"></span>` : '';
-      const cbox = s ? `<span class="cb ${deze ? 'on' : 'old'}" style="${deze ? 'background:' + k[1] : ''}">${ic('check')}</span>` : `<span class="cb"></span>`;
+      const cbox = s ? `<span class="cb ${deze ? 'on' : 'old'}">${ic('check')}</span>` : `<span class="cb"></span>`;
       return `<div class="trm" data-bs="${id}" data-i="${i}"><span class="tl" ${ro ? '' : `data-drag="${id}" data-i="${i}" title="Sleep of klik: t/m deze term"`}><i class="a" style="background:${ca}"></i><i class="b" style="background:${cb}"></i>${pt}${hd}</span>
-        ${ro ? cbox : `<button type="button" class="cb ${s ? (deze ? 'on' : 'old') : ''}" style="${deze ? 'background:' + k[1] : ''}" data-a="termToggle" data-bs="${id}" data-i="${i}" aria-pressed="${!!s}" aria-label="${esc(t)}">${s ? ic('check') : ''}</button>`}
+        ${ro ? cbox : `<button type="button" class="cb ${s ? (deze ? 'on' : 'old') : ''}" data-a="termToggle" data-bs="${id}" data-i="${i}" aria-pressed="${!!s}" aria-label="${esc(t)}">${s ? ic('check') : ''}</button>`}
         <span class="nm ${old ? 'old' : ''}">${esc(t)}</span>${deze ? `<span class="dz" style="color:${k[1]};background:${k[0]}">deze les</span>` : (old ? `<span class="dd">${esc(L.fmtKort(lesDatum(s)))}</span>` : '')}</div>`;
     }).join('');
     // ingeklapt: het bolletje staat op de regel 'eerder behandeld', zodat je er vanaf kunt slepen
@@ -638,7 +649,7 @@
     let list = '';
     if (lij) lij.themas.forEach(t => {
       const tk = lj + '-' + t.nr; const ids = M.themas[tk].bs;
-      const stats = ids.map(id => L.bsStatus(state, idx, l.cluster, id, now()).status);
+      const stats = ids.map(id => L.bsStatus(state, idx, l.cluster, id, now(), perLes(l)).status);
       const gedaan = stats.filter(s => s === 'gedaan').length;
       let rows = ids.map((id, i) => {
         const b = M.bs[id];
@@ -650,7 +661,7 @@
           if (!inTitel) hit = `<span class="termhit">vakterm: ${esc(th.slice(0, 3).join(', '))}</span>`;
         }
         const inLes = m.draft.bs.indexOf(id) >= 0;
-        const s = L.bsStatus(state, idx, l.cluster, id, now());
+        const s = L.bsStatus(state, idx, l.cluster, id, now(), perLes(l));
         let lab;
         if (inLes) lab = '<span class="st hier">in deze les</span>';
         else if (s.status === 'gedaan') lab = `<span class="st gedaan">gedaan${s.les ? ' · ' + esc(L.fmtKort(s.les.date)) : ''}</span>`;
@@ -676,7 +687,7 @@
     const idx = idxZonder(m.les.id); const lij = M.leerjaren[lj]; if (!lij) return [];
     const res = []; let firstOpen = null;
     lij.themas.forEach(t => {
-      const tk = lj + '-' + t.nr; const st = M.themas[tk].bs.map(id => L.bsStatus(state, idx, m.les.cluster, id, now()).status);
+      const tk = lj + '-' + t.nr; const st = M.themas[tk].bs.map(id => L.bsStatus(state, idx, m.les.cluster, id, now(), perLes(m.les)).status);
       const some = st.some(s => s !== 'open'), open = st.some(s => s === 'open');
       if (some && open) res.push(tk);
       if (open && !firstOpen) firstOpen = tk;
@@ -833,7 +844,7 @@
     } else {
       const l = m.les;
       if (!l.cluster) return fout('Kies een cluster.');
-      let id = m.date + '_' + m.uur + 'x'; let n = 2; while (state.lessen[id]) id = m.date + '_' + m.uur + 'x' + (n++);
+      const id = L.extraLesId(state, m.date, m.uur);
       l.id = id;
       const rec = recUitDraft(l, m.draft);
       Object.assign(rec, { extra: true, date: m.date, uur: m.uur, cluster: l.cluster, lokaal: l.lokaal });
@@ -901,11 +912,22 @@
     const tws = state.toetsweken;
     if (!ui.tw) { const v = L.volgendeToetsweek(state, now()); ui.tw = v ? v.id : (tws.find(t => !t.van) || tws[0]).id; }
     const tw = tws.find(t => t.id === ui.tw) || tws[0];
-    const cards = tws.map(t => { const s = twStatus(t); return `<button type="button" class="twcard" data-a="twSel" data-id="${t.id}" aria-pressed="${t.id === tw.id}"><b>${esc(t.naam)}</b><span class="s ${s[1]}">${s[0]}</span><span class="d">${t.van && t.tot ? esc(L.fmtKort(t.van) + ' – ' + L.fmtKortJaar(t.tot)) : 'nog in te vullen'}</span></button>`; }).join('');
+    const cohs0 = actieveCohorten();
+    const extra = t => {
+      if (!t.van || !t.tot || t.tot < L.today(now())) return '';
+      const T0 = L.tellers(state, now(), derived(), t);
+      const n = cohs0.filter(c => { const x = t.stof && t.stof[c.code]; return x && ((x.bs || []).length || Object.values(x.perCluster || {}).some(a => a.length)) || Object.values((t.herhaal || {})[c.code] || {}).some(v => v > 0); }).length;
+      return `<span class="small" style="margin-top:4px">${T0.bezig ? 'nu bezig' : 'nog ' + plural(T0.lesweken, 'lesweek', 'lesweken')} · stof gekozen voor ${n} van ${plural(cohs0.length, 'cohort', 'cohorten')}</span>`;
+    };
+    const cards = tws.map(t => { const s = twStatus(t); const sel = t.id === tw.id; return `<button type="button" class="twcard ${sel ? 'nu' : 'uit'}" data-a="twSel" data-id="${t.id}" aria-pressed="${sel}"><b>${esc(t.naam)}</b><span class="s ${s[1]}">${s[0]}</span><span class="d">${t.van && t.tot ? esc(L.fmtKort(t.van) + ' – ' + L.fmtKortJaar(t.tot)) : 'nog in te vullen'}</span>${sel ? extra(t) : ''}</button>`; }).join('');
+    const kolommen = tws.map(t => t.id === tw.id ? '2.2fr' : 'minmax(0,1fr)').join(' ');
     // ingevulde lessen in de periode
     let verborgen = 0;
     if (tw.van && tw.tot) Object.keys(state.lessen).forEach(id => { const r = state.lessen[id]; const d = id.slice(0, 10); if (r.type && d >= tw.van && d <= tw.tot) verborgen++; });
-    const datum = `<div class="panel"><div class="ph2"><h2>${esc(tw.naam)}</h2>${tw.van ? '<button type="button" class="btn ghost" data-a="twClear">Data wissen</button>' : ''}</div>
+    const bewerk = !tw.van || !tw.tot || ui.twEdit === tw.id;
+    const datum = !bewerk ? `<div class="panel"><div class="twkort"><h2>${esc(tw.naam)}</h2><span>${esc(L.fmtKort(tw.van) + ' – ' + L.fmtKortJaar(tw.tot))}</span><span class="small">op deze dagen geen lessen</span><button type="button" class="btn" data-a="twEdit" style="margin-left:auto">Data wijzigen</button></div>
+      ${verborgen ? `<div class="warn" style="margin-top:10px">Er ${verborgen === 1 ? 'staat 1 ingevulde les' : 'staan ' + verborgen + ' ingevulde lessen'} in deze periode. Die zijn verborgen zolang dit een toetsweek is.</div>` : ''}<div id="twErr"></div></div>`
+      : `<div class="panel"><div class="ph2"><h2>${esc(tw.naam)}</h2><span style="display:flex;gap:8px">${tw.van ? '<button type="button" class="btn ghost" data-a="twClear">Data wissen</button>' : ''}${tw.van && tw.tot ? '<button type="button" class="btn" data-a="twEditKlaar">Klaar</button>' : ''}</span></div>
       <div class="row" style="max-width:520px"><label class="f">Startdatum<input type="date" class="inp" data-tw="van" value="${tw.van}" min="${state.jaar.eersteLesdag}" max="${state.jaar.laatsteLesdag}"></label><label class="f">Einddatum<input type="date" class="inp" data-tw="tot" value="${tw.tot}" min="${tw.van || state.jaar.eersteLesdag}" max="${state.jaar.laatsteLesdag}"></label></div>
       <p class="hint" style="margin:10px 0 0">Op deze dagen zijn er geen lessen. Je kunt alleen Overig-blokken plaatsen (surveilleren, toets afnemen).</p>
       ${verborgen ? `<div class="warn" style="margin-top:10px">Er ${verborgen === 1 ? 'staat 1 ingevulde les' : 'staan ' + verborgen + ' ingevulde lessen'} in deze periode. Die zijn verborgen zolang dit een toetsweek is.</div>` : ''}<div id="twErr"></div></div>`;
@@ -913,7 +935,7 @@
     if (!ui.twCohort || !cohs.some(c => c.code === ui.twCohort)) ui.twCohort = cohs[0] ? cohs[0].code : null;
     const stof = cohs.length ? `<div class="panel"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Stof per cohort</h2><div class="subtabs" style="margin:0">${cohs.map(c => `<button type="button" data-a="twCoh" data-c="${c.code}" aria-pressed="${c.code === ui.twCohort}">${c.code}</button>`).join('')}</div></div>${cohortPanel(tw, L.COHORTEN.find(c => c.code === ui.twCohort))}</div>` : '';
     return `<div class="head"><div class="ttl"><h1>Toetsweekplanning</h1><span>schooljaar ${esc(state.jaar.naam)} · 4 toetsweken</span></div></div>
-      <div class="stack"><div class="twcards">${cards}</div>${datum}${stof}${tellerTabel(tw)}</div>`;
+      <div class="stack"><div class="twcards rust" style="grid-template-columns:${kolommen}">${cards}</div>${datum}${stof}${tellerTabel(tw)}</div>`;
   }
   function twStof(tw, code) { tw.stof = tw.stof || {}; if (!tw.stof[code]) tw.stof[code] = { alle: true, bs: [], perCluster: {} }; return tw.stof[code]; }
   function cohortPanel(tw, coh) {
@@ -931,7 +953,7 @@
       const t = T.clusters[c]; const k = clColor(c);
       return `<div class="tellercard"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:${k[1]}">${esc(c)}</b><span class="small">${t.bsGedaan} van ${t.bsTotaal} BS gedaan${t.gereserveerd ? ` · herhaling ${t.herhGegeven} van ${t.gereserveerd}` : ''}</span></div>
         <div class="bar"><i style="width:${Math.round(100 * t.voortgang)}%;background:${k[1]}"></i></div>
-        <div class="big"><div><b>${t.nieuw}</b><span>lessen voor nieuwe stof</span></div><div><b>${t.bsTeDoen}</b><span>basisstoffen nog te doen</span></div></div>${t.herhaling ? `<span class="small">+${plural(t.herhaling, 'herhaalles', 'herhaallessen')} nog te geven</span>` : ''}</div>`;
+        <div class="big"><div><b>${t.nieuw}</b><span>lessen voor nieuwe stof</span></div><div><b>${t.bsTeDoen}</b><span>basisstoffen nog te doen</span></div></div>${t.herhaling ? `<span class="small">+${plural(t.herhaling, 'herhaalles', 'herhaallessen')} nog te geven</span>` : ''}${t.anders ? `<span class="small">${plural(t.anders, 'les', 'lessen')} al Practicum/Overig</span>` : ''}</div>`;
     }).join('');
     const side = T ? `<div class="stack" style="gap:10px"><span class="cap">Teller</span>${tel}</div>` : `<div class="info">${tw.van ? 'Deze toetsweek is al geweest.' : 'Vul eerst de start- en einddatum in, dan verschijnt hier de teller.'}</div>`;
     return `<div class="grid2"><div class="stack">${nieuw}${herh}</div>${side}</div>`;
@@ -950,10 +972,10 @@
       if (open) rows = ids.map(id => {
         const b = M.bs[id]; const on = sel.indexOf(id) >= 0;
         let st = '';
-        if (cluster) { const s = L.bsStatus(state, idx, cluster, id, now()).status; st = s === 'gedaan' ? '<span class="st gedaan">gedaan</span>' : (s === 'gepland' ? '<span class="st gepland">gepland</span>' : ''); }
+        if (cluster && tw.van) { const s = L.bsStatus(state, idx, cluster, id, now(), L.periodeVoorTw(state, tw)).status; st = s === 'gedaan' ? '<span class="st gedaan">gedaan</span>' : (s === 'gepland' ? '<span class="st gepland">gepland</span>' : ''); }
         return `<div class="bsline"><button type="button" class="chk ${on ? 'on' : ''}" data-a="twBs" data-c="${coh.code}" data-cl="${cluster || ''}" data-id="${id}" aria-pressed="${on}" aria-label="${esc(b.code + ' ' + b.titel)}">${on ? ic('check') : ''}</button><span class="nr">${esc(b.code)}</span><span style="flex:1">${esc(b.titel)}</span>${st}</div>`;
       }).join('');
-      return `<div class="thline">${chk}<button type="button" class="nm" data-a="twOpen" data-k="${okey}" data-v="${open ? 0 : 1}" aria-expanded="${open}">${ic(open ? 'chev' : 'chevr', 's')}Thema ${t.nr} · ${esc(t.titel)}</button>${getoetst ? `<span class="lab">getoetst in ${esc(getoetst.replace('Toetsweek ', 'TW'))}</span>` : ''}<span class="small">${n ? n + ' van ' + ids.length : ''}</span></div>${rows}`;
+      return `<div class="thline ${getoetst && !n ? 'vaag' : ''}">${chk}<button type="button" class="nm" data-a="twOpen" data-k="${okey}" data-v="${open ? 0 : 1}" aria-expanded="${open}">${ic(open ? 'chev' : 'chevr', 's')}Thema ${t.nr} · ${esc(t.titel)}</button>${getoetst ? `<span class="lab">getoetst in ${esc(getoetst.replace('Toetsweek ', 'TW'))}</span>` : ''}<span class="small">${n ? n + ' van ' + ids.length : ''}</span></div>${rows}`;
     }).join('') + '</div>';
   }
   function herhaalBlok(tw, coh) {
@@ -972,12 +994,13 @@
     const T = L.tellers(state, now(), derived(), tw);
     const rows = L.lesClusters(state).map(c => {
       const t = T.clusters[c]; const k = clColor(c);
-      return `<tr><td><span style="display:inline-flex;align-items:center;gap:6px;font-weight:600"><span class="dot" style="background:${k[1]}"></span>${esc(c)}</span></td><td>${esc(stofSamenvatting(L.stofVoorCluster(tw, c)))}</td><td class="num">${t.lessen}</td><td class="num">${t.herhaling ? '−' + t.herhaling : '–'}</td><td class="num"><b>${t.nieuw}</b></td><td class="num">${t.bsTotaal ? t.bsTeDoen + ' <span class="small">van ' + t.bsTotaal + '</span>' : '–'}</td>
+      const ander = ui.twCohort && c.slice(0, 2) !== ui.twCohort;
+      return `<tr class="${ander ? 'vaag' : ''}"><td><span style="display:inline-flex;align-items:center;gap:6px;font-weight:600"><span class="dot" style="background:${k[1]}"></span>${esc(c)}</span></td><td>${esc(stofSamenvatting(L.stofVoorCluster(tw, c)))}</td><td class="num">${t.lessen}</td><td class="num">${t.herhaling ? '−' + t.herhaling : '–'}</td><td class="num">${t.anders ? '−' + t.anders : '–'}</td><td class="num"><b>${t.nieuw}</b></td><td class="num">${t.bsTotaal ? t.bsTeDoen + ' <span class="small">van ' + t.bsTotaal + '</span>' : '–'}</td>
         <td style="min-width:150px"><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="margin:0;flex:1"><i style="width:${Math.round(100 * t.voortgang)}%;background:${k[1]}"></i></div><span class="small">${t.bsGedaan + t.herhGegeven}/${t.bsTotaal + t.gereserveerd}</span></div></td></tr>`;
     }).join('');
     return `<div class="panel"><div class="ph2"><h2>Teller per cluster</h2><span class="small">stand op ${esc(L.fmtKortJaar(L.today(now())))}</span></div>
-      <div style="overflow-x:auto"><table class="t"><thead><tr><th>Cluster</th><th>Stof</th><th style="text-align:right">Lessen tot TW</th><th style="text-align:right">Herhaling</th><th style="text-align:right">Voor nieuwe stof</th><th style="text-align:right">BS nog te doen</th><th>Voortgang (BS + herhaling)</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="hint" style="margin:12px 0 0">Lessen tot toetsweek: vanaf nu, zonder vakanties, vrije dagen en uitgezette lessen; de les van vandaag telt mee tot hij voorbij is. Een basisstof telt als gedaan zodra de les waarin hij gepland stond voorbij is, ook als je geen termen hebt aangevinkt. Plan je hem later opnieuw voor hetzelfde cluster, dan telt hij weer als open tot die latere les voorbij is.</p></div>`;
+      <div style="overflow-x:auto"><table class="t"><thead><tr><th>Cluster</th><th>Stof</th><th style="text-align:right">Lessen tot TW</th><th style="text-align:right">Herhaling</th><th style="text-align:right">Practicum/Overig</th><th style="text-align:right">Voor nieuwe stof</th><th style="text-align:right">BS nog te doen</th><th>Voortgang (BS + herhaling)</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin:12px 0 0">Lessen tot toetsweek: vanaf nu (voor een latere toetsweek: vanaf het einde van de vorige toetsweek), zonder vakanties, vrije dagen en uitgezette lessen; de les van vandaag telt mee tot hij voorbij is. Lessen die al als Practicum of Overig zijn ingevuld (of als Herhaling boven de reservering) gaan af van de lessen voor nieuwe stof. Elke periode begint met een schone lei: alleen lessen na de vorige toetsweek tellen mee. Een basisstof telt als gedaan zodra de les waarin hij gepland stond voorbij is, ook als je geen termen hebt aangevinkt. Plan je hem later opnieuw voor hetzelfde cluster, dan telt hij weer als open tot die latere les voorbij is.</p></div>`;
   }
 
   // =========================================================
@@ -1056,8 +1079,8 @@
     return { tw, bs, res, herh: Object.keys(res).filter(tk => Number(res[tk]) > 0 && M.themas[tk]) };
   }
   function instapTekst(c) {
-    const ins = state.clusters.instap[c]; if (!ins) return 'vanaf begin';
     const S = instapStof(c);
+    const ins = state.clusters.instap[c]; if (!ins || (ins.tw && (!S.tw || ins.tw !== S.tw.id))) return 'vanaf begin';
     const hz = S.herh.filter(tk => (ins.herh || {})[tk] > 0).map(tk => 'herhaling T' + M.themas[tk].nr + ': ' + ins.herh[tk] + ' gegeven');
     const hzt = hz.length ? ' · ' + hz.join(', ') : '';
     if (ins.start === 'herh') return 'vanaf herhaling' + hzt;
@@ -1137,7 +1160,8 @@
   // ---------- Instapstand ----------
   // Alleen de toetsstof van de komende toetsweek: nieuwe stof (basisstoffen) en herhaalthema's.
   function openInstap(c) {
-    const ins = state.clusters.instap[c] || {};
+    const S = instapStof(c); let ins = state.clusters.instap[c] || {};
+    if (ins.tw && (!S.tw || ins.tw !== S.tw.id)) ins = {}; // gezet voor een eerdere toetsweek: schone lei
     ui.modal = { kind: 'instap', cluster: c, start: ins.start || null, gedaan: (ins.gedaan || []).slice(), herh: Object.assign({}, ins.herh || {}) };
     renderModal();
   }
@@ -1334,7 +1358,9 @@
     twovDel() { delete state.blokken[ui.modal.id]; ui.modal = null; commit(); },
     confirmOk() { const fn = ui.modal.fn; ui.modal = null; fn(); renderModal(); },
     // toetsweek
-    twSel(ds) { ui.tw = ds.id; render(); },
+    twSel(ds) { ui.tw = ds.id; ui.twEdit = null; render(); },
+    twEdit() { ui.twEdit = ui.tw; render(); },
+    twEditKlaar() { ui.twEdit = null; render(); },
     twCoh(ds) { ui.twCohort = ds.c; render(); },
     twClear() { const tw = state.toetsweken.find(t => t.id === ui.tw); vraag('Data van ' + tw.naam + ' wissen?', 'De start- en einddatum worden leeggemaakt. De gekozen stof blijft bewaard.', 'Wissen', () => { tw.van = ''; tw.tot = ''; commit(); }); },
     twAlle(ds) {
@@ -1388,7 +1414,7 @@
     insClear() { delete state.clusters.instap[ui.modal.cluster]; ui.modal = null; commit(); },
     insSave() { const m = ui.modal; const herh = {}; Object.keys(m.herh || {}).forEach(tk => { if (m.herh[tk] > 0) herh[tk] = m.herh[tk]; });
       if (!m.start && !m.gedaan.length && !Object.keys(herh).length) delete state.clusters.instap[m.cluster];
-      else state.clusters.instap[m.cluster] = { start: m.start || null, gedaan: m.gedaan.slice(), herh };
+      else { const tw = instapStof(m.cluster).tw; state.clusters.instap[m.cluster] = { start: m.start || null, gedaan: m.gedaan.slice(), herh, tw: tw ? tw.id : null }; }
       ui.modal = null; commit(); },
     insHerh(ds) { const m = ui.modal; m.herh[ds.tk] = Math.max(0, (Number(m.herh[ds.tk]) || 0) + Number(ds.d)); renderModal(); },
     ovgAdd() {
@@ -1599,6 +1625,6 @@
     }
   }
   function bezigMetTypen() { const a = document.activeElement; return !!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
-  window.DOJO = { get state() { return state; }, ui, commit, setNow(d) { nowOverride = d; rev++; ui.week = L.mondayOf(L.today(now())); render(); }, render, A, reload() { state = migrate(Store.load() || L.legeState(L.today(now()))); M = L.indexMethode(methodeData()); rev++; render(); } };
+  window.DOJO = { get state() { return state; }, ui, commit, setNow(d) { nowOverride = d; rev++; ui.week = L.mondayOf(L.today(now())); render(); }, render, A, openLes, reload() { state = migrate(Store.load() || L.legeState(L.today(now()))); M = L.indexMethode(methodeData()); rev++; render(); } };
   start();
 })();

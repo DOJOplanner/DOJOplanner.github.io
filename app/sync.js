@@ -1,6 +1,7 @@
 /* DOJO Planner – synchroniseren via een privé GitHub-opslagplek (één JSON-bestand)
  * Merge-regel: per onderdeel (les, termen, notities, blok, dag, reeks; en elke instelling als geheel)
  * wint de nieuwste wijziging. Elke wijziging krijgt een tijdstempel in state._ts.
+ * Vaktermen gaan per term (niet per basisstof), zodat vinkjes van twee apparaten allebei blijven.
  */
 (function (root) {
   'use strict';
@@ -8,6 +9,11 @@
   const TOP = ['jaar', 'clusters', 'rooster', 'toetsweken', 'methode', 'laatsteBackup', 'gemaakt', 'versie', 'ingesteld'];
   const NUL = '1970-01-01T00:00:00.000Z';
   const js = v => JSON.stringify(v === undefined ? null : v);
+  // Zelfde inhoud = zelfde tekst, ongeacht de volgorde van de sleutels (die verschilt per apparaat)
+  const canon = v => Array.isArray(v) ? v.map(canon) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce((o, k) => { o[k] = canon(v[k]); return o; }, {}) : v;
+  const cjs = v => JSON.stringify(canon(v === undefined ? null : v));
+  // tijdstempel van één vakterm: 'termen/<cluster|bs>\n<term>'
+  const TK = (k, t) => 'termen/' + k + '\n' + t;
 
   // Vergelijk vorige en nieuwe staat; zet tijdstempel bij alles wat veranderd is.
   function stamp(prev, st, nu) {
@@ -15,9 +21,14 @@
     COLL.forEach(c => {
       const a = (prev && prev[c]) || {}, b = st[c] || {};
       const keys = new Set(Object.keys(a).concat(Object.keys(b)));
-      keys.forEach(k => { if (js(a[k]) !== js(b[k])) st._ts[c + '/' + k] = nu; });
+      keys.forEach(k => {
+        if (cjs(a[k]) === cjs(b[k])) return;
+        if (c !== 'termen') { st._ts[c + '/' + k] = nu; return; }
+        const ta = a[k] || {}, tb = b[k] || {};
+        new Set(Object.keys(ta).concat(Object.keys(tb))).forEach(t => { if (js(ta[t]) !== js(tb[t])) st._ts[TK(k, t)] = nu; });
+      });
     });
-    TOP.forEach(k => { if (js(prev ? prev[k] : undefined) !== js(st[k])) st._ts['$/' + k] = nu; });
+    TOP.forEach(k => { if (cjs(prev ? prev[k] : undefined) !== cjs(st[k])) st._ts['$/' + k] = nu; });
     return st;
   }
   function tsVan(st, key) { return (st._ts && st._ts[key]) || NUL; }
@@ -29,6 +40,7 @@
     const rts = remote._ts || {};
     COLL.forEach(c => {
       out[c] = out[c] || {};
+      if (c === 'termen') { mergeTermen(local, remote, out); return; }
       const rc = remote[c] || {};
       const keys = new Set(Object.keys(out[c]).concat(Object.keys(rc)));
       Object.keys(rts).forEach(k => { if (k.indexOf(c + '/') === 0) keys.add(k.slice(c.length + 1)); });
@@ -52,9 +64,36 @@
     out.gewijzigd = g[1] || out.gewijzigd;
     return out;
   }
-  // Inhoud vergelijken zonder vluchtige velden
+  // Vaktermen per term samenvoegen. Oude tijdstempels per basisstof ('termen/<key>') gelden voor alle termen ervan.
+  function mergeTermen(local, remote, out) {
+    const lc = local.termen || {}, rc = remote.termen || {}, rts = remote._ts || {};
+    const per = {}; // key -> Set(term)
+    const add = (k, t) => { (per[k] = per[k] || new Set()); if (t !== undefined) per[k].add(t); };
+    [lc, rc].forEach(c => Object.keys(c).forEach(k => { add(k); Object.keys(c[k] || {}).forEach(t => add(k, t)); }));
+    [local._ts || {}, rts].forEach(ts => Object.keys(ts).forEach(x => {
+      if (x.indexOf('termen/') !== 0) return;
+      const r = x.slice(7), i = r.indexOf('\n');
+      if (i < 0) add(r); else add(r.slice(0, i), r.slice(i + 1));
+    }));
+    const ts = (st, k, t) => { const a = tsVan(st, TK(k, t)), b = tsVan(st, 'termen/' + k); return a > b ? a : b; };
+    const res = {};
+    Object.keys(per).forEach(k => {
+      const lk = lc[k] || {}, rk = rc[k] || {}, o = {};
+      per[k].forEach(t => {
+        const tl = ts(local, k, t), tr = ts(remote, k, t);
+        const inL = Object.prototype.hasOwnProperty.call(lk, t), inR = Object.prototype.hasOwnProperty.call(rk, t);
+        const neemR = tr > tl || (tr === tl && !inL && inR && tl === NUL);
+        if (neemR) { if (inR) o[t] = rk[t]; if (rts[TK(k, t)]) out._ts[TK(k, t)] = rts[TK(k, t)]; }
+        else if (inL) o[t] = lk[t];
+      });
+      if (tsVan(remote, 'termen/' + k) > tsVan(local, 'termen/' + k)) out._ts['termen/' + k] = rts['termen/' + k];
+      if (Object.keys(o).length) res[k] = o;
+    });
+    out.termen = res;
+  }
+  // Inhoud vergelijken zonder vluchtige velden, los van de volgorde van sleutels
   function zelfde(a, b) {
-    const k = s => { const c = Object.assign({}, s); delete c.gewijzigd; delete c._sync; return js(c); };
+    const k = s => { const c = Object.assign({}, s); delete c.gewijzigd; delete c._sync; return cjs(c); };
     return k(a) === k(b);
   }
   // Heeft dit apparaat nog nooit iets eigens ingevuld? (nieuwe telefoon)
