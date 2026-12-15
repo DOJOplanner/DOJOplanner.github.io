@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.5';
+  const VERSIE = '3.6';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -633,7 +633,7 @@
     // ingeklapt: het bolletje staat op de regel 'eerder behandeld', zodat je er vanaf kunt slepen
     const foldHd = ingeklapt && hdl === eerder - 1 ? `<span class="hd" style="border-color:${k[1]}"></span>` : '';
     const fold = eerder >= 3 ? `<div class="trm foldrow" data-bs="${id}" data-i="${eerder - 1}"><span class="tl" ${ro || !ingeklapt ? '' : `data-drag="${id}" data-i="${eerder - 1}"`}>${ingeklapt ? `<i class="b" style="background:${hdl >= eerder ? k[1] : '#DDE1E6'}"></i>${foldHd}` : ''}</span><button type="button" class="fold" data-a="termFold" data-bs="${id}">${ic(ingeklapt ? 'chevr' : 'chev', 's')}${plural(eerder, 'term', 'termen')} eerder behandeld<span>${ingeklapt ? 'tonen' : 'verbergen'}</span></button></div>` : '';
-    return `<div class="bscard"><div class="h"><b>${esc(b.code + ' ' + b.titel)}</b><span class="small">${n} van ${b.termen.length}${ro ? '' : `<button type="button" class="bsx" data-a="bsDel" data-id="${id}" title="Uit deze les halen" aria-label="${esc(b.code)} uit deze les halen">${ic('x', 's')}</button>`}</span></div>
+    return `<div class="bscard"><div class="h"><b>${esc(b.code + ' ' + b.titel)}</b><span class="small">${n} van ${b.termen.length}${ro ? '' : `<button type="button" class="bsx" data-a="bsDel" data-id="${id}" title="Uit deze les halen" aria-label="${esc(b.code)} uit deze les halen">${ic('x', 's')}<span>weghalen</span></button>`}</span></div>
       <div class="bar" style="margin:8px 0 8px"><i style="width:${b.termen.length ? Math.round(100 * n / b.termen.length) : 0}%;background:${k[1]}"></i></div>${fold}<div class="trmscroll" data-bs="${id}">${rows || '<div class="hint">Geen vaktermen bekend voor deze basisstof.</div>'}</div></div>`;
   }
   function setTerm(m, id, term, val) { const p = m.draft.termen[id] = m.draft.termen[id] || {}; p[term] = val; }
@@ -671,11 +671,11 @@
         const inLes = m.draft.bs.indexOf(id) >= 0;
         const s = L.bsStatus(state, idx, l.cluster, id, now(), perLes(l));
         let lab;
-        if (inLes) lab = '<span class="st hier">in deze les</span>';
+        if (inLes) lab = '<span class="st hier">in deze les · klik om weg te halen</span>';
         else if (s.status === 'gedaan') lab = `<span class="st gedaan">gedaan${s.les ? ' · ' + esc(L.fmtKort(s.les.date)) : ''}</span>`;
         else if (s.status === 'gepland') lab = `<span class="st gepland">gepland ${esc(L.fmtKort(s.les.date))}</span>`;
         else lab = '<span class="st open">nog niet</span>';
-        return `<button type="button" class="bsrow ${s.status === 'gedaan' && !inLes ? 'done' : ''}" data-a="bsPick" data-id="${id}" ${inLes ? 'disabled' : ''}><span class="nr">${esc(b.code)}</span><span class="tt">${esc(b.titel)}${hit}</span>${lab}</button>`;
+        return `<button type="button" class="bsrow ${s.status === 'gedaan' && !inLes ? 'done' : ''}" data-a="bsPick" data-id="${id}" title="${inLes ? 'Klik om uit deze les te halen' : 'Klik om aan deze les toe te voegen'}"><span class="nr">${esc(b.code)}</span><span class="tt">${esc(b.titel)}${hit}</span>${lab}</button>`;
       }).join('');
       if (q && !rows) return;
       const open = q ? true : (pk.open[tk] !== undefined ? pk.open[tk] : pk.autoOpen.indexOf(tk) >= 0);
@@ -1333,7 +1333,8 @@
     dUit() { ui.modal.draft.uit = !ui.modal.draft.uit; renderModal(); },
     pickerToggle() { const m = ui.modal; if (m.picker) m.picker = null; else openPicker(m); renderModal(); if (m.picker) { const s = document.getElementById('pkSearch'); if (s) s.focus(); } },
     pkTheme(ds, el) { const pk = ui.modal.picker; const cur = el.getAttribute('aria-expanded') === 'true'; pk.open[ds.tk] = !cur; renderModal(); },
-    bsPick(ds) { const m = ui.modal; if (m.draft.bs.indexOf(ds.id) < 0) m.draft.bs.push(ds.id); m.picker = null; renderModal(); },
+    // klik op een gekozen basisstof haalt hem weer uit de les (zoeklijst blijft dan open)
+    bsPick(ds) { const m = ui.modal; const i = m.draft.bs.indexOf(ds.id); if (i >= 0) m.draft.bs.splice(i, 1); else { m.draft.bs.push(ds.id); m.picker = null; } renderModal(); },
     bsDel(ds) { const m = ui.modal; m.draft.bs = m.draft.bs.filter(x => x !== ds.id); renderModal(); },
     termToggle(ds) { const m = ui.modal; const b = M.bs[ds.bs]; const t = b.termen[Number(ds.i)]; const s = termStand(m, ds.bs, t); setTerm(m, ds.bs, t, s ? null : m.les.id); renderModal(); },
     tsBs(ds) { const m = ui.modal; const d = m.draft; if (d.type !== 'Basisstof') { d.type = 'Basisstof'; } const i = d.bs.indexOf(ds.id); if (i >= 0) d.bs.splice(i, 1); else d.bs.push(ds.id); m.picker = null; renderModal(); },
