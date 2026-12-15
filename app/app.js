@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.3';
+  const VERSIE = '3.4';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -282,6 +282,14 @@
       ${weekGrid(ma, { ro, archief: false })}`;
   }
 
+  // oplichten: lessen van één cluster (pc), zolang de muis op een les staat
+  function hlZet() {
+    const main = document.getElementById('main'); if (!main) return;
+    const doel = isMobiel() ? null : ui.hlHover;
+    main.classList.toggle('hlaan', !!doel);
+    main.querySelectorAll('.les').forEach(e => e.classList.toggle('hlon', !!doel && e.dataset.cl === doel));
+  }
+
   const DAG_EINDE = 18 * 60;
   function weekGrid(ma, opts) {
     const t = L.today(now());
@@ -423,7 +431,7 @@
     if (l.overig && !gevuld) inhoud = `<b>Overig</b> · ${esc(L.overigLabel(state, l.cluster))}`;
     else inhoud = lesInhoud(l, lines);
     const uitLbl = uit ? `<div class="uitlabel" style="top:${p.top + p.h - 17}px"><span>${ic('ban', 's')}Uitgezet${l.rec.reden ? ' · ' + esc(l.rec.reden) : ''}</span></div>` : '';
-    return `<${tag} class="les ${uit ? 'uit' : ''}" style="${p.css};${bg}" aria-label="${esc(l.cluster)} ${l.uur}e uur">
+    return `<${tag} class="les ${uit ? 'uit' : ''}" data-cl="${esc(l.cluster)}" style="${p.css};${bg};--hl:${z.rand}" aria-label="${esc(l.cluster)} ${l.uur}e uur">
       <div class="in" style="max-height:${lines * 16}px"><span class="rt">${esc(l.lokaal)}${vink}</span>${l.extra ? '' : `<span class="uur">${l.uur}</span>`}<span class="cl" style="color:${l.overig ? '#3E4652' : k[1]}">${esc(l.cluster)}</span>${l.extra ? `<span class="badge" style="color:${k[1]}">extra</span>` : ''}${inhoud ? ` <span class="tx">${inhoud}</span>` : ''}</div>${noot ? `<div class="noot" title="${esc(noot)}">${esc(noot)}</div>` : ''}</${endTag}>${uitLbl}`;
   }
 
@@ -1255,6 +1263,7 @@
     ui.archNaarOnder = false;
     renderModal();
     bindDrop();
+    ui.hlHover = null; ui.hlWacht = null; clearTimeout(ui.hlTimer); hlZet();
   }
   function renderModal() {
     let root = document.getElementById('modal');
@@ -1554,6 +1563,13 @@
     if (!ui.modal && ui.view === 'week' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName || '')) {
       if (e.key === 'ArrowLeft') A.wk({ d: -7 }); if (e.key === 'ArrowRight') A.wk({ d: 7 });
     }
+  });
+  document.addEventListener('mouseover', e => {
+    if (ui.modal || isMobiel()) return;
+    const l = e.target.closest && e.target.closest('#main .les[data-cl]'); const cl = l ? l.dataset.cl : null;
+    if (cl === ui.hlWacht) return; ui.hlWacht = cl; clearTimeout(ui.hlTimer);
+    // kleine vertraging: alleen oplichten als de muis even blijft staan (geen geflikker bij overbewegen)
+    if (!cl) { ui.hlHover = null; hlZet(); } else ui.hlTimer = setTimeout(() => { ui.hlHover = cl; hlZet(); }, 350);
   });
   // slepen met het bolletje in de termenlijst
   let drag = null;

@@ -413,3 +413,9 @@ body.mobiel .tabs svg{display:none}
 body.mobiel .tabs button{font-size:13px;padding:0 4px}
 .trmscroll{max-height:max(220px,calc(100vh - 600px))}
 .lvrechts .hint{font-size:12px}
+
+/* oplichten van één cluster (pc), subtiel */
+.les{transition:opacity .25s,box-shadow .25s}
+#main.hlaan .les.hlon{box-shadow:0 0 0 1.5px var(--hl)}
+#main.hlaan .les:not(.hlon),#main.hlaan .uitlabel{opacity:.7}
+#main.hlaan .les.uit:not(.hlon){opacity:.27}
