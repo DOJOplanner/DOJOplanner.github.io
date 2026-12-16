@@ -1,5 +1,5 @@
 /* DOJO Planner – werkt ook zonder internet */
-const V = '3.9-202612161352';
+const V = '3.10-202612161358';
 const CACHE = 'dojo-' + V;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'config.js?v=' + V, 'app/app.css?v=' + V, 'app/methode.js?v=' + V, 'app/logic.js?v=' + V, 'app/xlsx.js?v=' + V, 'app/sync.js?v=' + V, 'app/app.js?v=' + V,
   'app/dojo.png', 'app/icon-192.png', 'app/icon-512.png', 'app/icon-maskable-512.png',
@@ -11,7 +11,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // GitHub altijd via internet
   if (e.request.mode === 'navigate') {
     // pagina: eerst internet (nieuwste versie), anders uit de cache
-    e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('index.html', c)); return r; }).catch(() => caches.match('index.html')));
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('index.html', c)); return r; }).catch(() => caches.match('index.html')));
     return;
   }
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));

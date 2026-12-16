@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.9';
+  const VERSIE = '3.10';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -232,7 +232,7 @@
           <span id="syncChip">${syncChipHtml()}</span></div>
         <div class="mrow2"><button type="button" class="btn icon" data-a="dagNav" data-d="-1" aria-label="Vorige dag">${ic('left', 's')}</button><div class="strip">${strip}</div><button type="button" class="btn icon" data-a="dagNav" data-d="1" aria-label="Volgende dag">${ic('right', 's')}</button></div>
         <div class="mrow3"><button type="button" class="btn" data-a="dagVandaag">Vandaag</button><label class="btn" style="position:relative">${ic('calg', 's')}Datum<input type="date" id="dagKies" value="${d}" aria-label="Ga naar datum" style="position:absolute;inset:0;opacity:0"></label><button type="button" class="btn" data-a="weekVooruit">Volgende week${ic('right', 's')}</button></div>${ui.hlTel ? hlTelChip() : ''}
-      </header><main id="main">${body}</main></div>`;
+      </header><main id="main">${body}<div class="mver">DOJO Planner versie ${VERSIE}</div></main></div>`;
   }
 
   // =========================================================
@@ -1641,12 +1641,18 @@
     if (!isMobiel() || ui.modal) return; ui.hlLang = false;
     const l = e.target.closest && e.target.closest('#main .les[data-cl]'); if (!l) return;
     const cl = l.dataset.cl, x = e.clientX, y = e.clientY;
-    hlDruk = { x, y, t: setTimeout(() => { hlDruk = null; ui.hlTel = cl; ui.hlLang = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) { } render(); }, 500) };
+    hlDruk = { x, y, t: setTimeout(() => hlAan(cl), 450) };
   });
+  function hlAan(cl) {
+    if (hlDruk) { clearTimeout(hlDruk.t); hlDruk = null; }
+    if (ui.hlLang && ui.hlTel === cl) return;
+    ui.hlTel = cl; ui.hlLang = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) { } render();
+  }
   const hlStop = () => { if (hlDruk) { clearTimeout(hlDruk.t); hlDruk = null; } };
   document.addEventListener('pointermove', e => { if (hlDruk && Math.hypot(e.clientX - hlDruk.x, e.clientY - hlDruk.y) > 10) hlStop(); });
   document.addEventListener('pointerup', hlStop); document.addEventListener('pointercancel', hlStop);
-  document.addEventListener('contextmenu', e => { if (isMobiel() && e.target.closest && e.target.closest('#main .les')) e.preventDefault(); });
+  // Android meldt een lange druk als contextmenu: ook dan oplichten (vangnet als de timer is afgebroken)
+  document.addEventListener('contextmenu', e => { const l = isMobiel() && e.target.closest && e.target.closest('#main .les'); if (!l) return; e.preventDefault(); if (l.dataset.cl && !ui.modal) hlAan(l.dataset.cl); });
   window.addEventListener('touchstart', e => { tStart = (kanSwipen() && e.touches.length === 1) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
   window.addEventListener('touchend', e => {
     if (!tStart || !kanSwipen()) return; const t = e.changedTouches[0]; const dx = t.clientX - tStart.x, dy = t.clientY - tStart.y; tStart = null;

@@ -431,3 +431,4 @@ body.mobiel #main.hlaan .les.uit:not(.hlon){opacity:.2}
 .hlchip button{border:0;background:transparent;color:var(--mute);width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;cursor:pointer}
 .mrow3 .btn{white-space:nowrap;padding-left:8px;padding-right:8px}
 body.mobiel #main .les{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.mver{text-align:center;font-size:11px;color:var(--mute);padding:14px 0 18px}
