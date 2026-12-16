@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.8';
+  const VERSIE = '3.9';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -284,7 +284,7 @@
   }
 
   // oplichten: lessen van één cluster. Pc: zolang de muis op een les staat.
-  // Telefoon: na openen van een les blijft dat cluster oplichten (alle dagen) tot je weer een les van dat cluster opent.
+  // Telefoon: les ingedrukt houden -> dat cluster licht op (alle dagen) tot je een les van dat cluster aantikt (andere clusters: les opent, oplichten blijft).
   function hlZet() {
     const main = document.getElementById('main'); if (!main) return;
     const doel = isMobiel() ? ui.hlTel : ui.hlHover;
@@ -1344,7 +1344,7 @@
     },
     noteToggle(ds) { const n = (state.notities[ds.ma] || []).find(x => x.id === ds.id); if (n) { n.done = !n.done; commit(); } },
     noteDel(ds) { state.notities[ds.ma] = (state.notities[ds.ma] || []).filter(x => x.id !== ds.id); if (!state.notities[ds.ma].length) delete state.notities[ds.ma]; commit(); },
-    openLes(ds) { if (isMobiel()) { ui.hlTel = ds.cl && ds.cl !== ui.hlTel ? ds.cl : null; render(); } openLes(ds.id); },
+    openLes(ds) { if (ui.hlLang) { ui.hlLang = false; return; } if (isMobiel() && ui.hlTel && ds.cl === ui.hlTel) { ui.hlTel = null; render(); } openLes(ds.id); },
     hlTelUit() { ui.hlTel = null; render(); },
     weekVooruit() { ui.dag = L.addDays(ui.dag, 7); render(); window.scrollTo(0, 0); },
     openLeeg(ds) { openLeeg(ds.date, Number(ds.uur)); },
@@ -1635,6 +1635,18 @@
     if (Math.abs(swAcc) > 35) { swipeWeek(swAcc > 0 ? 1 : -1); swAcc = 0; swLock = true; }
   }, { passive: false });
   let tStart = null;
+  // telefoon: les ingedrukt houden = cluster laten oplichten
+  let hlDruk = null;
+  document.addEventListener('pointerdown', e => {
+    if (!isMobiel() || ui.modal) return; ui.hlLang = false;
+    const l = e.target.closest && e.target.closest('#main .les[data-cl]'); if (!l) return;
+    const cl = l.dataset.cl, x = e.clientX, y = e.clientY;
+    hlDruk = { x, y, t: setTimeout(() => { hlDruk = null; ui.hlTel = cl; ui.hlLang = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) { } render(); }, 500) };
+  });
+  const hlStop = () => { if (hlDruk) { clearTimeout(hlDruk.t); hlDruk = null; } };
+  document.addEventListener('pointermove', e => { if (hlDruk && Math.hypot(e.clientX - hlDruk.x, e.clientY - hlDruk.y) > 10) hlStop(); });
+  document.addEventListener('pointerup', hlStop); document.addEventListener('pointercancel', hlStop);
+  document.addEventListener('contextmenu', e => { if (isMobiel() && e.target.closest && e.target.closest('#main .les')) e.preventDefault(); });
   window.addEventListener('touchstart', e => { tStart = (kanSwipen() && e.touches.length === 1) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
   window.addEventListener('touchend', e => {
     if (!tStart || !kanSwipen()) return; const t = e.changedTouches[0]; const dx = t.clientX - tStart.x, dy = t.clientY - tStart.y; tStart = null;
