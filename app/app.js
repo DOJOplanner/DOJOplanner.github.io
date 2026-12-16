@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.10';
+  const VERSIE = '3.11';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -231,7 +231,7 @@
         <div class="mrow"><span class="logo">${LOGO_SVG}</span><div class="mt"><small>Week ${L.isoWeek(ma)}${ro ? ' · alleen lezen' : ''}</small><b>${esc(titel)}</b></div>
           <span id="syncChip">${syncChipHtml()}</span></div>
         <div class="mrow2"><button type="button" class="btn icon" data-a="dagNav" data-d="-1" aria-label="Vorige dag">${ic('left', 's')}</button><div class="strip">${strip}</div><button type="button" class="btn icon" data-a="dagNav" data-d="1" aria-label="Volgende dag">${ic('right', 's')}</button></div>
-        <div class="mrow3"><button type="button" class="btn" data-a="dagVandaag">Vandaag</button><label class="btn" style="position:relative">${ic('calg', 's')}Datum<input type="date" id="dagKies" value="${d}" aria-label="Ga naar datum" style="position:absolute;inset:0;opacity:0"></label><button type="button" class="btn" data-a="weekVooruit">Volgende week${ic('right', 's')}</button></div>${ui.hlTel ? hlTelChip() : ''}
+        <div class="mrow3"><button type="button" class="btn" data-a="dagVandaag">Vandaag</button><label class="btn" style="position:relative">${ic('calg', 's')}Datum<input type="date" id="dagKies" value="${d}" aria-label="Ga naar datum" style="position:absolute;inset:0;opacity:0"></label><button type="button" class="btn" data-a="weekVooruit" aria-label="Volgende week" title="Volgende week">Week${ic('right', 's')}</button></div>${ui.hlTel ? hlTelChip() : ''}
       </header><main id="main">${body}<div class="mver">DOJO Planner versie ${VERSIE}</div></main></div>`;
   }
 

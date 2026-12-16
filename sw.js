@@ -1,5 +1,5 @@
 /* DOJO Planner – werkt ook zonder internet */
-const V = '3.10-202612161358';
+const V = '3.11-202612161409';
 const CACHE = 'dojo-' + V;
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'config.js?v=' + V, 'app/app.css?v=' + V, 'app/methode.js?v=' + V, 'app/logic.js?v=' + V, 'app/xlsx.js?v=' + V, 'app/sync.js?v=' + V, 'app/app.js?v=' + V,
   'app/dojo.png', 'app/icon-192.png', 'app/icon-512.png', 'app/icon-maskable-512.png',
