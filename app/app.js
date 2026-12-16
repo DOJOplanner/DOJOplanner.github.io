@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.7';
+  const VERSIE = '3.8';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -231,7 +231,7 @@
         <div class="mrow"><span class="logo">${LOGO_SVG}</span><div class="mt"><small>Week ${L.isoWeek(ma)}${ro ? ' · alleen lezen' : ''}</small><b>${esc(titel)}</b></div>
           <span id="syncChip">${syncChipHtml()}</span></div>
         <div class="mrow2"><button type="button" class="btn icon" data-a="dagNav" data-d="-1" aria-label="Vorige dag">${ic('left', 's')}</button><div class="strip">${strip}</div><button type="button" class="btn icon" data-a="dagNav" data-d="1" aria-label="Volgende dag">${ic('right', 's')}</button></div>
-        <div class="mrow3"><button type="button" class="btn" data-a="dagVandaag">Vandaag</button><label class="btn" style="position:relative">${ic('calg', 's')}Datum<input type="date" id="dagKies" value="${d}" aria-label="Ga naar datum" style="position:absolute;inset:0;opacity:0"></label></div>
+        <div class="mrow3"><button type="button" class="btn" data-a="dagVandaag">Vandaag</button><label class="btn" style="position:relative">${ic('calg', 's')}Datum<input type="date" id="dagKies" value="${d}" aria-label="Ga naar datum" style="position:absolute;inset:0;opacity:0"></label><button type="button" class="btn" data-a="weekVooruit">Volgende week${ic('right', 's')}</button></div>${ui.hlTel ? hlTelChip() : ''}
       </header><main id="main">${body}</main></div>`;
   }
 
@@ -283,12 +283,18 @@
       ${weekGrid(ma, { ro, archief: false })}`;
   }
 
-  // oplichten: lessen van één cluster (pc), zolang de muis op een les staat
+  // oplichten: lessen van één cluster. Pc: zolang de muis op een les staat.
+  // Telefoon: na openen van een les blijft dat cluster oplichten (alle dagen) tot je weer een les van dat cluster opent.
   function hlZet() {
     const main = document.getElementById('main'); if (!main) return;
-    const doel = isMobiel() ? null : ui.hlHover;
+    const doel = isMobiel() ? ui.hlTel : ui.hlHover;
     main.classList.toggle('hlaan', !!doel);
     main.querySelectorAll('.les').forEach(e => e.classList.toggle('hlon', !!doel && e.dataset.cl === doel));
+  }
+
+  function hlTelChip() {
+    const k = clColor(ui.hlTel), z = zacht(k, ui.hlTel);
+    return `<div class="hltel"><span class="hlchip" style="background:${z.fill};border-color:${z.rand}"><i style="background:${z.rand}"></i><b style="color:${k[1]}">${esc(ui.hlTel)}</b> licht op<button type="button" data-a="hlTelUit" aria-label="Niet meer oplichten">${ic('x', 's')}</button></span></div>`;
   }
 
   const DAG_EINDE = 18 * 60;
@@ -1338,7 +1344,9 @@
     },
     noteToggle(ds) { const n = (state.notities[ds.ma] || []).find(x => x.id === ds.id); if (n) { n.done = !n.done; commit(); } },
     noteDel(ds) { state.notities[ds.ma] = (state.notities[ds.ma] || []).filter(x => x.id !== ds.id); if (!state.notities[ds.ma].length) delete state.notities[ds.ma]; commit(); },
-    openLes(ds) { openLes(ds.id); },
+    openLes(ds) { if (isMobiel()) { ui.hlTel = ds.cl && ds.cl !== ui.hlTel ? ds.cl : null; render(); } openLes(ds.id); },
+    hlTelUit() { ui.hlTel = null; render(); },
+    weekVooruit() { ui.dag = L.addDays(ui.dag, 7); render(); window.scrollTo(0, 0); },
     openLeeg(ds) { openLeeg(ds.date, Number(ds.uur)); },
     openOpm(ds) { openOpm(ds.id); },
     openTwOv(ds) { openTwOv(ds.id); },

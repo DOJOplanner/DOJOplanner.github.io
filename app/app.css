@@ -421,3 +421,12 @@ body.mobiel .tabs button{font-size:13px;padding:0 4px}
 #main.hlaan .les.hlon{box-shadow:0 0 0 1.5px var(--hl)}
 #main.hlaan .les:not(.hlon),#main.hlaan .uitlabel{opacity:.7}
 #main.hlaan .les.uit:not(.hlon){opacity:.27}
+
+/* telefoon: cluster licht op na openen van een les */
+body.mobiel #main.hlaan .les:not(.hlon),body.mobiel #main.hlaan .uitlabel{opacity:.35}
+body.mobiel #main.hlaan .les.uit:not(.hlon){opacity:.2}
+.hltel{display:flex;justify-content:center}
+.hlchip{display:inline-flex;align-items:center;gap:7px;padding:3px 4px 3px 10px;border:1px solid;border-radius:999px;font-size:12.5px;color:var(--ink)}
+.hlchip i{width:8px;height:8px;border-radius:50%}
+.hlchip button{border:0;background:transparent;color:var(--mute);width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;cursor:pointer}
+.mrow3 .btn{white-space:nowrap;padding-left:8px;padding-right:8px}
