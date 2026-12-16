@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logic;
-  const VERSIE = '3.11';
+  const VERSIE = '3.12';
   // Als losse app geopend (snelkoppeling, zonder adresbalk): altijd schermvullend
   try { if (window.innerWidth > 900 && window.outerWidth < screen.availWidth - 8 || window.outerHeight < screen.availHeight - 8) { window.moveTo(screen.availLeft || 0, screen.availTop || 0); window.resizeTo(screen.availWidth, screen.availHeight); } } catch (e) {}
   const KEY = 'dojo-planner-v1';
@@ -362,7 +362,7 @@
       const tag = g.ro ? 'div' : `button type="button" data-a="dagUit" data-date="${d}"`;
       body = `<${tag} class="uitdag" style="top:1px;height:${g.y(eind) - 3}px"><b>${esc(info.label)}</b><span>Hele dag uitgeschakeld${g.ro ? '' : ' · klik om te wijzigen'}</span></${g.ro ? 'div' : 'button'}>` + naSchoolHtml(d, info, g) + blokkenHtml(d, info, g, 'Opmerking');
     }
-    const nowl = isToday && g.s !== undefined && (info.type === 'les' || info.type === 'uit' || info.type === 'toetsweek') ? `<div class="nulijn" data-s="${g.s}" data-ppm="${g.ppm}" data-h="${g.H}" aria-hidden="true"><i></i></div>` : '';
+    const nowl = isToday && g.s !== undefined && (info.type === 'les' || info.type === 'uit' || info.type === 'toetsweek') ? `<div class="nulijn" data-s="${g.s}" data-ppm="${g.ppm}" data-h="${g.H}" aria-hidden="true"><i></i></div><div class="nulijn door" data-s="${g.s}" data-ppm="${g.ppm}" data-h="${g.H}" aria-hidden="true"></div>` : '';
     return `<div class="day">${head}<div class="dcol" style="height:${g.H}px">${body}${nowl}</div></div>`;
   }
   // ruimte na de lessen tot 18:00 voor aantekeningen (Opmerking met eigen tijden)

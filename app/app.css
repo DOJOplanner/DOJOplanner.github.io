@@ -114,6 +114,8 @@ button.les:hover{filter:brightness(.97);box-shadow:0 1px 4px rgba(31,41,51,.12)}
 .dcol .les{z-index:2}
 .nulijn{position:absolute;left:0;right:0;border-top:2px solid #E0565B;z-index:1;pointer-events:none}
 .nulijn i{position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#E0565B;box-shadow:0 0 0 2px #fff}
+.nulijn.door{z-index:3;border-top-color:rgba(224,86,91,.4)}
+body.mobiel .nulijn.door{display:none}
 .axis .tl .nupill{position:absolute;left:0;right:4px;transform:translateY(-50%);background:#E0565B;color:#fff;font-size:10.5px;font-weight:700;line-height:16px;text-align:center;border-radius:6px;z-index:5;pointer-events:none}
 /* weekend */
 .wkend{width:184px;flex-shrink:0;display:flex;flex-direction:column;margin-left:10px}
